@@ -4,7 +4,7 @@ body.vistamirror-fig1-skin #connectivity-trigger { display:grid; place-items:cen
 .connectivity-dialog[open] { display:flex; flex-direction:column; }
 .connectivity-dialog::backdrop { background:#14203966; backdrop-filter:blur(5px); }
 .connectivity-dialog header { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:20px 24px; border-bottom:1px solid #e6ebf3; }
-.connectivity-dialog h2 { margin:0; font-size:20px; font-weight:600; }
+.connectivity-dialog h2 { margin:0; font-size:20px; font-weight:var(--vm-weight-medium); }
 .connectivity-dialog header p { margin:4px 0 0; font-size:12px; color:#78869c; }
 .connectivity-dialog button { flex-shrink:0; min-height:38px; padding:0 12px; border:1px solid #dfe6f0; border-radius:10px; background:#f7f9fd; color:#426cb3; cursor:pointer; font:inherit; }
 .connectivity-dialog button:disabled { opacity:.5; cursor:default; }
@@ -14,10 +14,10 @@ body.vistamirror-fig1-skin #connectivity-trigger { display:grid; place-items:cen
 .connectivity-controls span { font-size:12px; color:#78869c; }
 .connectivity-list { overflow-y:auto; min-height:0; padding:0 24px; overscroll-behavior:contain; }
 .connectivity-row { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:1px solid #edf0f5; min-height:76px; }
-.connectivity-icon { width:40px; height:40px; flex-shrink:0; border-radius:50%; display:grid; place-items:center; background:#eef1ff; color:#6653c4; font-size:12px; font-weight:600; }
+.connectivity-icon { width:40px; height:40px; flex-shrink:0; border-radius:50%; display:grid; place-items:center; background:#eef1ff; color:#6653c4; font-size:12px; font-weight:var(--vm-weight-medium); }
 .connectivity-copy { min-width:0; flex:1; }
 .connectivity-copy strong,.connectivity-copy>span,.connectivity-copy small { display:block; overflow-wrap:anywhere; }
-.connectivity-copy strong { font-weight:600; }
+.connectivity-copy strong { font-weight:var(--vm-weight-medium); }
 .connectivity-copy>span { color:#64748b; font-size:12px; }
 .connectivity-copy small { margin-top:3px; color:#78869c; font-size:12px; }
 .connectivity-copy i { display:inline-block; width:7px; height:7px; border-radius:50%; background:#98a3b4; margin-right:6px; }

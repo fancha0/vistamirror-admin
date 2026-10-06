@@ -1,0 +1,51 @@
+/* Final semantic weights. Page styles keep their sizes, spacing and colors.
+   The legacy sources also use these tokens so hidden states stay consistent. */
+body.vistamirror-fig1-skin {
+  font-weight: var(--vm-weight-regular);
+  font-size: var(--vm-font-14);
+  line-height: 1.6;
+}
+body.vistamirror-fig1-skin :where(h1, h2, h3, h4, h5, h6, strong, b, th) {
+  font-weight: var(--vm-weight-medium);
+}
+body.vistamirror-fig1-skin :is(button, input, select, textarea, label) {
+  font-weight: var(--vm-weight-regular) !important;
+}
+body.vistamirror-fig1-skin :is(p, small, .hint-text, .field-hint, .toggle-desc,
+  .action-feedback, .infra-form-hint, .empty-state) {
+  font-weight: var(--vm-weight-regular) !important;
+}
+body.vistamirror-fig1-skin :is(.nav-item, .profile-menu-item, .mobile-menu-item,
+  .nav-group-title, .section-label, .sidebar-exit, .field > span,
+  .mc-label, .infra-form label, .strm115-fields label, .stat-card p,
+  .ghost-btn, .infra-action-btn, .strm115-commandbar button) {
+  font-weight: var(--vm-weight-regular) !important;
+}
+body.vistamirror-fig1-skin :is(.nav-item.active, .mobile-menu-item.active,
+  .primary-btn, .mint-btn, .is-primary, .settings-save-btn,
+  .tab-btn.active, .filter-button.active, .filter-chip.active,
+  button[aria-selected="true"], button[aria-pressed="true"]) {
+  font-weight: var(--vm-weight-medium) !important;
+}
+/* Card and dialog headings remain quieter than the page heading. */
+body.vistamirror-fig1-skin :is(.panel h3, .panel-head h3, .db-panel h3,
+  .settings-card h3, .infra-modal-head h3, .infra-drawer-head h3,
+  .user-center-modal-head h3, .notify-channel-modal-head h3,
+  .create-user-header h3, .invite-modal-title h3, .user-config-header h3,
+  .invite-manage-header h3, .strm115-console-head h4,
+  .service-settings-dialog h2, .connectivity-dialog h2, .qa-dialog h2,
+  .missing-detail-dialog h2, .cr-dialog h2, .strm115-log-window h3) {
+  font-weight: var(--vm-weight-medium) !important;
+}
+body.vistamirror-fig1-skin :is(#topbar-title, #vm-dashboard .db-welcome h1,
+  #cr-app .cr-header h1, #view-infra-docker .infra-page-head h2,
+  #view-strm-115 .strm115-page-head h3, .brand-copy h1, .navbar-mobile-brand, .admin-auth-brand h1) {
+  font-weight: var(--vm-weight-emphasis) !important;
+}
+body.vistamirror-fig1-skin :is(.stat-card > strong, .client-stat-value,
+  .db-count strong, .db-calendar strong, .db-trend-counts b,
+  #view-users .qa-bucket strong, .strm115-metrics strong,
+  .infra-docker-metric strong, #cr-app .cr-feature-metrics b) {
+  font-weight: var(--vm-weight-emphasis) !important;
+  font-variant-numeric: tabular-nums;
+}

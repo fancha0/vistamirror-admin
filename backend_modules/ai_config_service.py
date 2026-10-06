@@ -22,6 +22,6 @@ class AIConfigService:
         renderer = self.host.platform.telegram_renderer(chat_id=self.chat_id)
         if not bool(ai_config.get("enabled")):
             return renderer.ai_markdown_reply("AI 助手未启用", "请先在系统设置里启用并保存 AI 配置。")
-        if not str(ai_config.get("apiKey") or "").strip() or not str(ai_config.get("baseUrl") or "").strip():
+        if (ai_config.get("authMode") != "none" and not str(ai_config.get("apiKey") or "").strip()) or not str(ai_config.get("baseUrl") or "").strip() or not str(ai_config.get("model") or "").strip():
             return renderer.ai_markdown_reply("AI 配置不完整", "请先填写 Base URL、API Key 和模型名称。")
         return None

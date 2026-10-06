@@ -5,31 +5,45 @@
     if (event.level === 'error' || /_failed$/.test(event.action || '')) return 'error';
     return event.level === 'warning' ? 'warning' : 'info';
   }
+  const actionLabels = {
+    config_saved:'保存配置',config_unlocked:'解锁配置',file:'文件处理',scan:'扫描目录',progress:'同步进度',
+    resolve_start:'开始解析',resolve_cache:'命中缓存',resolve_done:'解析完成',
+    playback_redirect:'播放跳转',playback_failed:'播放失败',playback_test:'播放测试',
+    sync_start:'开始同步',sync:'同步完成',sync_failed:'同步失败',sync_preview:'同步预览',
+    scheduled_sync:'定时同步',scheduled_sync_failed:'定时同步失败',
+    rewrite_start:'开始更新链接',rewrite_links:'更新链接',rewrite_failed:'更新链接失败',
+    cleanup:'清理文件',cleanup_preview:'清理预览',cleanup_failed:'清理失败',
+    emby_refresh:'刷新媒体库',emby_web_proxy_failed:'网页代理失败',entry_check:'入口检测',
+    test_done:'测试完成',test_failed:'测试失败'
+  };
+  function actionOf(event) { return actionLabels[String(event.action || '').replace(/^strm115_/, '')] || '其他事件'; }
+  function levelLabel(event) { return {info:'信息',warning:'警告',error:'错误'}[levelOf(event)]; }
   function timeOf(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? String(value || '—') : `${date.getMonth()+1}`.padStart(2,'0') + '-' + `${date.getDate()}`.padStart(2,'0') + ' ' + date.toLocaleTimeString('zh-CN', {hour12:false});
   }
   function detailOf(event) {
     const d = event.detail || {};
-    const labels = {path:'路径',name:'文件',fileId:'文件 ID',error:'原因',scanned:'扫描',videos:'视频',created:'新增',updated:'更新',unchanged:'未变化',missing:'文件不存在',failed:'失败',removed:'移除',remainingDirectories:'剩余目录',offset:'目录偏移',pages:'页数',elapsedMs:'耗时(ms)',readBytes:'读取字节',mode:'模式',cacheHit:'缓存命中',dryRun:'预览',complete:'本轮完成'};
-    return Object.entries(labels).filter(([key]) => d[key] !== undefined).map(([key,label]) => `${label}=${typeof d[key] === 'boolean' ? (d[key] ? '是' : '否') : String(d[key])}`).join(' · ');
+    const labels = {path:'路径',name:'文件',fileId:'文件编号',error:'原因',scanned:'扫描',videos:'视频',created:'新增',updated:'更新',unchanged:'未变化',missing:'文件不存在',failed:'失败',removed:'移除',remainingDirectories:'剩余目录',offset:'目录偏移',pages:'页数',elapsedMs:'耗时（毫秒）',readBytes:'读取字节',mode:'模式',cacheHit:'缓存命中',dryRun:'预览',complete:'本轮完成'};
+    return Object.entries(labels).filter(([key]) => d[key] !== undefined).map(([key,label]) => `${label}=${typeof d[key] === 'boolean' ? (d[key] ? '是' : '否') : String(key === 'mode' ? ({safe_incremental:'安全增量',full:'受控全量',quick_verify:'快速校验'}[d[key]] || d[key]) : d[key])}`).join(' · ');
   }
-  function textOf(event) { return `${timeOf(event.time)} ${levelOf(event).toUpperCase()} [${event.action || 'strm115'}] ${event.message || ''}${detailOf(event) ? ' · ' + detailOf(event) : ''}`.replace(/[\r\n]+/g,' '); }
+  function textOf(event) { return `${timeOf(event.time)} ${levelLabel(event)} [${actionOf(event)}] ${event.message || ''}${detailOf(event) ? ' · ' + detailOf(event) : ''}`.replace(/[\r\n]+/g,' '); }
   function filterEvents(events, level, keyword) {
     const needle = keyword.trim().toLocaleLowerCase();
-    return events.filter(event => (level === 'all' || levelOf(event) === level) && (!needle || textOf(event).toLocaleLowerCase().includes(needle)));
+    return events.filter(event => (level === 'all' || level === 'important' && (levelOf(event) !== 'info' || !['strm115_file','strm115_scan','strm115_progress'].includes(event.action)) || levelOf(event) === level) && (!needle || (textOf(event) + ' ' + (event.action || '')).toLocaleLowerCase().includes(needle)));
   }
   function create(fetchLogs, copyText) {
     const el = id => document.getElementById('strm115-log-' + id);
-    const modal = el('modal'), list = el('list'), search = el('search'), level = el('level'), limit = el('limit'), follow = el('follow'), pause = el('pause');
+    const modal = el('modal'), list = el('list'), search = el('search'), level = el('level'), limit = el('limit'), follow = el('follow'), pause = el('pause'), wrap = el('wrap');
     let events = [], visible = [], timer = null, controller = null, serial = 0, active = false, paused = false, lastFingerprint = '', priorFocus, priorOverflow;
     const status = (message, failed = false) => { el('status').textContent = message; el('status').classList.toggle('is-error', failed); };
     const stop = () => { clearTimeout(timer); timer = null; serial++; if (controller) controller.abort(); controller = null; };
     const schedule = () => { clearTimeout(timer); if (active && !paused && !document.hidden) timer = setTimeout(() => refresh(), 2000); };
     function render() {
+      list.classList.toggle('is-wrapped', Boolean(wrap?.checked));
       const top = list.scrollTop, left = list.scrollLeft;
       visible = filterEvents(events, level.value, search.value);
-      list.innerHTML = visible.length ? visible.map((event, index) => `<div class="strm115-terminal-row is-${levelOf(event)}"><span class="strm115-terminal-number">${index+1}</span><time title="${escape(event.time)}">${escape(timeOf(event.time))}</time><b>${levelOf(event).toUpperCase()}</b><span class="strm115-terminal-action">${escape(String(event.action || 'strm115').replace(/^strm115_/, ''))}</span><span class="strm115-terminal-message">${escape(event.message || '')}${detailOf(event) ? ' <span>· ' + escape(detailOf(event)) + '</span>' : ''}</span></div>`).join('') : '<p class="strm115-terminal-empty">' + (events.length ? '没有匹配的日志，请调整关键词或级别。' : '暂无日志。同步、更新 STRM 或播放后，记录会出现在这里。') + '</p>';
+      list.innerHTML = visible.length ? visible.map((event, index) => `<div class="strm115-terminal-row is-${levelOf(event)}"><span class="strm115-terminal-number">${index+1}</span><time title="${escape(event.time)}">${escape(timeOf(event.time))}</time><b>${levelLabel(event)}</b><span class="strm115-terminal-action" title="${escape(event.action || '')}">${escape(actionOf(event))}</span><span class="strm115-terminal-message">${escape(event.message || '')}${detailOf(event) ? '<span class="strm115-terminal-detail"> · ' + escape(detailOf(event)) + '</span>' : ''}</span></div>`).join('') : '<p class="strm115-terminal-empty">' + (events.length ? '没有匹配的日志，请调整关键词或级别。' : '暂无日志。同步、更新 STRM 或播放后，记录会出现在这里。') + '</p>';
       el('count').textContent = `显示 ${visible.length} / 已载入 ${events.length} 条`;
       list.scrollTop = follow.checked ? list.scrollHeight : top;
       list.scrollLeft = left;
@@ -70,6 +84,7 @@
       if (priorFocus?.isConnected) priorFocus.focus();
     }
     search.addEventListener('input', render); level.addEventListener('change', render);
+    wrap?.addEventListener('change', render);
     limit.addEventListener('change', () => { stop(); refresh(true); });
     follow.addEventListener('change', () => { if (follow.checked) list.scrollTop = list.scrollHeight; });
     list.addEventListener('scroll', () => { if (list.scrollHeight-list.clientHeight-list.scrollTop > 30) follow.checked = false; });
@@ -90,7 +105,7 @@
     });
     return {open, close, refresh, render};
   }
-  const api = {create, levelOf, detailOf, textOf, filterEvents};
+  const api = {create, actionOf, levelLabel, levelOf, detailOf, textOf, filterEvents};
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.StrmLogConsole = api;
 })(globalThis);

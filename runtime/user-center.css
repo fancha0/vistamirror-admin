@@ -1,0 +1,108 @@
+/* Scoped user management controls. Keep account behavior and permissions unchanged. */
+body #view-user-center .panel { padding: 20px; }
+body #view-user-center .user-center-stats { gap: 12px; margin-bottom: 16px; }
+body #view-user-center .user-center-stat-card { padding: 14px 16px; border-radius: 12px; box-shadow: none; }
+body #view-user-center .user-center-stat-card p { font-size: 12px !important; font-weight: 400; }
+body #view-user-center .user-center-stat-card strong { font-size: 28px !important; margin-top: 6px; }
+body #view-user-center .user-center-toolbar { gap: 12px; }
+body #view-user-center .user-center-toolbar :is(input, select) { height: 38px; min-height: 38px; padding: 8px 12px; font-size: 13px !important; border-radius: 8px; }
+body #view-user-center .user-center-table :is(th, td) { padding: 12px 14px; font-size: 13px !important; }
+body #view-user-center .user-center-table th { font-size: 12px !important; font-weight: 500; }
+body #view-user-center .user-avatar { width: 40px; height: 40px; flex: 0 0 40px; font-size: 19px !important; }
+body #view-user-center .user-cell { gap: 10px; }
+body #view-user-center .user-meta { min-width: 0; }
+body #view-user-center .user-meta strong { font-size: 13px !important; overflow-wrap: anywhere; }
+body #view-user-center .user-center-tag { font-size: 10px !important; padding: 2px 6px; margin-top: 0; margin-bottom: 4px; border-radius: 5px; }
+body #view-user-center .status-badge { padding: 5px 9px; font-size: 12px !important; }
+body #view-user-center .user-center-op-group { gap: 6px; }
+body #view-user-center .text-btn { min-height: 30px; padding: 5px 10px; border-radius: 7px; font-size: 12px !important; background: #edf4ff; color: #3976d6; box-shadow: none; transform: none; }
+body #view-user-center .text-btn:hover { background: #e1ecff; }
+body #view-user-center .user-center-delete-btn { color: #cf4a55; background: #fff2f3; }
+body #view-user-center .user-center-delete-btn:hover { background: #ffe5e8; }
+body #topbar-user-center-actions { gap: 8px; }
+body #topbar-user-center-actions button { min-height: 36px; padding: 8px 14px; font-size: 13px !important; border-radius: 8px; box-shadow: none; transform: none; }
+
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal, #uc-invite-manage-modal) { font-size: 13px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) .user-center-modal-panel {
+  width: min(560px, calc(100vw - 32px)); max-width: 560px; height: auto; max-height: calc(100dvh - 48px); border-radius: 18px !important;
+}
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-content, .user-config-content) { padding: 18px 20px; min-height: 0; overflow-y: auto; scrollbar-gutter: auto; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-header, .user-config-header) { padding: 18px 20px 14px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal, #uc-invite-manage-modal) h3 { font-size: 18px !important; font-weight: 500; line-height: 1.4; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal, #uc-invite-manage-modal) :is(.field span, .toggle-row span, .toggle-row strong, h4, .section-label) { font-size: 13px !important; font-weight: 500; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal, #uc-invite-manage-modal) :is(p, .hint-text, .toggle-desc, small) { font-size: 12px !important; line-height: 1.6; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal) .field { gap: 6px; margin: 0; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal) .config-grid { gap: 12px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal) .field :is(input, select),
+body #uc-invite-modal #uc-invite-custom-days { min-height: 38px; height: 38px; padding: 8px 12px; font-size: 13px !important; border-radius: 8px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-tabs, .user-config-tabs) { gap: 6px; padding: 8px 20px; justify-content: flex-start; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-tab, .user-config-tab) { min-height: 32px; padding: 6px 12px; font-size: 12px !important; border: none; border-radius: 7px; background: transparent; color: #71809a; box-shadow: none; transform: none; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-tab, .user-config-tab).active { color: #3478ed; background: #edf4ff; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-card, .user-config-card, .create-policy-group) { padding: 12px; border-radius: 10px; box-shadow: none; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) .toggle-row { padding: 10px 12px; min-height: 44px; border-radius: 9px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-footer, .user-config-footer) { padding: 14px 20px; gap: 8px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal, #uc-invite-manage-modal) :is(.ghost-btn, .mint-btn, .primary-btn, .danger-soft-btn, .invite-preset-btn) { min-height: 36px; padding: 8px 12px; font-size: 13px !important; line-height: 1.4; border-radius: 8px; box-shadow: none !important; transform: none !important; transition: background-color 150ms ease, border-color 150ms ease; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) :is(.mint-btn, .primary-btn) { color: #fff; background: #3478ed; border: 1px solid #3478ed; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) :is(.mint-btn, .primary-btn):hover { background: #2868d5; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) .ghost-btn { color: #61728c; background: #fff; border: 1px solid #dde5f0; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) .ghost-btn:hover { background: #f2f6fc; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-manage-modal) :is(#uc-create-user-close-icon-btn, #uc-user-config-close-icon-btn, #uc-invite-manage-close-icon-btn) { width: 32px; height: 32px; min-height: 32px; padding: 0; display: grid; place-items: center; border: none; border-radius: 8px; background: transparent; color: #7a879d; font-size: 20px !important; box-shadow: none; transform: none; }
+body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-manage-modal) :is(#uc-create-user-close-icon-btn, #uc-user-config-close-icon-btn, #uc-invite-manage-close-icon-btn):hover { background: #edf2f9; box-shadow: none; transform: none; }
+body #uc-user-config-modal .user-config-head-icon { width: 32px; height: 32px; font-size: 20px !important; }
+body #uc-invite-modal .invite-config-panel { padding: 20px; gap: 14px; }
+body #uc-invite-modal .invite-config-form { gap: 12px; }
+body #uc-invite-modal .invite-preset-group { gap: 6px; }
+body #uc-invite-modal .invite-preset-btn { min-height: 32px; padding: 5px 9px; font-size: 12px !important; }
+body #uc-invite-manage-modal :is(th, td) { font-size: 12px !important; padding: 10px; overflow-wrap: anywhere; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-folder-item, .user-config-folder-item, .create-rating-item) { padding: 8px 10px; min-height: 36px; font-size: 13px !important; border-radius: 8px; }
+body :is(#uc-create-user-modal, #uc-user-config-modal) input[type="checkbox"] { width: 16px; height: 16px; accent-color: #3478ed; }
+@media (max-width: 600px) {
+  body #view-user-center .panel { padding: 14px; }
+  body #view-user-center .user-center-stats { gap: 8px; }
+  body #view-user-center .user-center-stat-card { padding: 10px; }
+  body #view-user-center .user-center-stat-card strong { font-size: 24px !important; }
+  body #view-user-center .user-center-toolbar .field { min-width: 0; width: 100%; }
+  body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal, #uc-invite-result-modal) .user-center-modal-panel { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); }
+  body :is(#uc-create-user-modal, #uc-user-config-modal) :is(.create-user-content, .user-config-content, .create-user-header, .user-config-header, .create-user-footer, .user-config-footer) { padding: 14px 16px; }
+  body :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal) .field :is(input, select) { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body :is(#uc-create-user-modal, #uc-user-config-modal) :is(button, .create-user-pane, .user-config-pane) { animation: none !important; transition: none !important; }
+}
+/* Override legacy ID-level gradients and centered editor header. */
+body #uc-create-user-modal #uc-create-save-btn,
+body #uc-user-config-modal #uc-user-config-save-btn { min-height: 36px; padding: 8px 14px; font-size: 13px !important; border-radius: 8px; background: #3478ed; border: 1px solid #3478ed; box-shadow: none; transform: none; }
+body #uc-create-user-modal #uc-create-save-btn:hover,
+body #uc-user-config-modal #uc-user-config-save-btn:hover { background: #2868d5; filter: none; box-shadow: none; transform: none; }
+body #uc-create-user-modal #uc-create-cancel-btn,
+body #uc-user-config-modal #uc-user-config-cancel-btn { min-height: 36px; padding: 8px 14px; font-size: 13px !important; border-radius: 8px; background: #fff; border: 1px solid #dde5f0; box-shadow: none; transform: none; }
+body #uc-create-user-modal #uc-create-cancel-btn:hover,
+body #uc-user-config-modal #uc-user-config-cancel-btn:hover { background: #f2f6fc; transform: none; box-shadow: none; }
+body #uc-user-config-modal .user-config-header { justify-content: space-between; }
+body #uc-user-config-modal .user-config-head-main { justify-content: flex-start; }
+body #uc-user-config-modal .user-config-title { text-align: left; }
+body #uc-user-config-modal .user-config-title p { margin: 4px 0 0; }
+body #uc-user-config-modal #uc-user-config-close-icon-btn { position: static; flex: 0 0 32px; }
+body #uc-create-user-modal .create-rating-list { display: flex; flex-wrap: wrap; gap: 6px; }
+body #uc-create-user-modal .create-rating-item { white-space: nowrap; gap: 6px; padding: 6px 9px; }
+body #uc-invite-modal .invite-modal-title { margin-bottom: 0; }
+body #uc-invite-modal .invite-custom-days { min-height: 38px; height: 38px; padding: 0 10px 0 0; border-radius: 8px; gap: 8px; }
+body #uc-invite-modal #uc-invite-custom-days { min-width: 0; min-height: 36px; height: 36px; border: none; }
+body #uc-invite-modal .invite-custom-stepper { gap: 0; }
+body #uc-invite-modal .invite-custom-stepper button { width: 24px; height: 17px; min-height: 17px; padding: 0; border-radius: 4px; font-size: 9px !important; line-height: 1; box-shadow: none; transform: none; }
+body #uc-invite-modal .invite-day-suffix { font-size: 12px !important; }
+/* Inset focus ring stays visible inside scrollable forms without stacking outlines. */
+body.vistamirror-fig1-skin :is(#uc-create-user-modal, #uc-user-config-modal, #uc-invite-modal) .field :is(input, select):focus {
+  outline: none;
+  outline-offset: 0;
+  border-color: #6998f5;
+  box-shadow: inset 0 0 0 1px #6998f5;
+}
+body.vistamirror-fig1-skin #uc-invite-modal .invite-custom-days:focus-within {
+  border-color: #6998f5;
+  box-shadow: inset 0 0 0 1px #6998f5;
+}
+body.vistamirror-fig1-skin #uc-invite-modal #uc-invite-custom-days:focus {
+  outline: none;
+  box-shadow: none;
+}

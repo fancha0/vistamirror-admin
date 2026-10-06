@@ -1,0 +1,141 @@
+/* Docker workspace polish; scoped to Docker and its shared dialogs/drawers. */
+body #view-infra-docker { font-size: 13px; }
+body #view-infra-docker .infra-page-head-row { align-items: center; gap: 12px; }
+body #view-infra-docker .infra-heading-context { gap: 14px; }
+body #view-infra-docker .infra-page-head h2 { font-size: 24px !important; font-weight: 500; letter-spacing: -.02em; }
+body #view-infra-docker :is(.infra-btn, .infra-tools-menu > summary) { min-height: 36px; padding: 8px 12px; border-radius: 8px; font-size: 13px !important; line-height: 1.4; box-shadow: none; transform: none; }
+body #view-infra-docker .infra-btn-primary { background: #3478ed; border-color: #3478ed; color: #fff; }
+body #view-infra-docker .infra-btn-primary:hover { background: #2868d5; color: #fff; }
+body #view-infra-docker .infra-toolbar { gap: 8px; }
+body #view-infra-docker .infra-tabs button { min-height: 34px; padding: 6px 12px; border-radius: 8px; font-size: 13px !important; }
+body #view-infra-docker .infra-tabs button b { font-size: 11px !important; font-weight: 500; }
+body #view-infra-docker .infra-docker-status-row { padding-top: 10px; }
+body #view-infra-docker .infra-docker-metric { min-height: 30px; padding: 5px 9px; }
+body #view-infra-docker .infra-docker-metric :is(span, strong) { font-size: 12px !important; }
+body #view-infra-docker .infra-docker-checked-at { font-size: 11px !important; }
+body #view-infra-docker .infra-select { height: 36px; min-height: 36px; font-size: 13px !important; border-radius: 8px; }
+body #view-infra-docker .infra-docker-filterbar { gap: 10px; padding: 12px 0 16px; }
+body #view-infra-docker .infra-docker-search { height: 36px; border-radius: 8px; }
+body #view-infra-docker .infra-docker-search input { min-width: 0; min-height: 0; height: 100%; font-size: 13px !important; }
+body #view-infra-docker .infra-group-control { font-size: 12px !important; gap: 7px; }
+body #view-infra-docker .infra-group-control input { width: 15px; height: 15px; }
+body #view-infra-docker .infra-view-switch { padding: 3px; border-radius: 9px; }
+body #view-infra-docker .infra-view-switch button { width: 32px; height: 32px; min-height: 32px; border-radius: 7px; }
+body #view-infra-docker .infra-app-collection { gap: 14px; }
+body #view-infra-docker .infra-app-card { padding: 16px 16px 0; border-radius: 13px; box-shadow: 0 2px 8px #18223604; transform: none; }
+body #view-infra-docker .infra-app-card:hover { border-color: #b9cdea; box-shadow: 0 3px 12px #18223608; }
+body #view-infra-docker .infra-app-identity { gap: 10px; }
+body #view-infra-docker .infra-app-avatar { width: 36px; height: 36px; border-radius: 10px; font-size: 18px !important; }
+body #view-infra-docker .infra-app-identity h3 { font-size: 14px !important; font-weight: 500; margin-bottom: 5px; }
+body #view-infra-docker :is(.infra-state-pill, .infra-update-pill) { min-height: 19px; font-size: 11px !important; padding: 2px 6px; font-weight: 400; }
+body #view-infra-docker .infra-app-image { margin: 12px 0 14px; font-size: 11px !important; font-weight: 400; }
+body #view-infra-docker .infra-app-resources { grid-template-columns: .65fr .8fr 1.55fr; gap: 8px; margin-bottom: 14px; }
+body #view-infra-docker .infra-app-resources dt { margin-bottom: 5px; font-size: 11px !important; }
+body #view-infra-docker .infra-app-resources dd { font-size: 12px !important; font-weight: 500; }
+body #view-infra-docker .infra-app-actions { gap: 6px; flex-wrap: wrap; padding-bottom: 12px; }
+body #view-infra-docker .infra-app-project { font-size: 11px !important; flex-basis: 60px; }
+body #view-infra-docker :is(.infra-action-btn, .infra-link-btn) { min-height: 30px; padding: 5px 9px; border-radius: 7px; font-size: 12px !important; line-height: 1.4; box-shadow: none; transform: none; }
+body #view-infra-docker .infra-action-btn:hover { background: #f3f7fd; }
+body #view-infra-docker .infra-action-btn.danger:hover { color: #bc4658; background: #fff0f2; border-color: #efc5cc; }
+body #view-infra-docker .infra-app-settings > summary { min-height: 36px; font-size: 12px !important; }
+body #view-infra-docker .infra-app-fields > div { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; font-size: 12px !important; }
+body #view-infra-docker .infra-app-policy { min-height: 34px; font-size: 12px !important; }
+body #view-infra-docker .infra-policy-toggle { min-height: 28px; padding: 4px 9px; border-radius: 7px; font-size: 11px !important; }
+body #view-infra-docker .infra-tools-popover { width: 180px; border-radius: 10px; padding: 5px; }
+body #view-infra-docker .infra-tools-popover .infra-btn { width: 100%; min-height: 32px; font-size: 12px !important; }
+body #view-infra-docker .infra-project-card { padding: 16px; border-radius: 13px; }
+body #view-infra-docker .infra-project-card h3 { font-size: 14px !important; }
+body #view-infra-docker .infra-table :is(th, td) { padding: 10px 12px; font-size: 12px !important; }
+body #view-infra-docker .infra-table th { letter-spacing: 0; font-weight: 500; }
+body #view-infra-docker .is-list .infra-app-card { padding: 12px 16px 0; }
+body #view-infra-docker .is-list .infra-app-project { flex-basis: 100%; }
+
+body #infra-modal .infra-modal-panel { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); border-radius: 16px !important; }
+body #infra-modal .infra-modal-head { flex: 0 0 auto; padding: 16px 20px; gap: 12px; }
+body #infra-modal .infra-modal-head > div { min-width: 0; }
+body #infra-modal .infra-modal-head h3 { font-size: 18px !important; font-weight: 500; overflow-wrap: anywhere; line-height: 1.4; }
+body #infra-modal .infra-eyebrow { font-size: 10px !important; letter-spacing: .1em; }
+body #infra-modal .infra-modal-body { min-height: 0; max-height: none; overflow: auto; padding: 18px 20px; font-size: 13px !important; }
+body :is(#infra-modal, .infra-side-drawer) :is(.infra-modal-close, .infra-drawer-close) { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; min-height: 32px; padding: 0; border: none; border-radius: 8px; background: transparent; color: #7a879d; font-size: 20px !important; box-shadow: none; transform: none; }
+body :is(#infra-modal, .infra-side-drawer) :is(.infra-modal-close, .infra-drawer-close):hover { background: #edf2f9; }
+body :is(#infra-modal, .infra-side-drawer) .infra-btn { min-height: 34px; padding: 7px 12px; font-size: 12px !important; border-radius: 8px; box-shadow: none; transform: none; }
+body #infra-modal .infra-form { gap: 12px; }
+body #infra-modal .infra-form label { font-size: 12px !important; gap: 6px; }
+body #infra-modal .infra-form :is(input:not([type=checkbox]), select) { height: 38px; min-height: 38px; padding: 8px 11px; border-radius: 8px; font-size: 13px !important; }
+body #infra-modal .infra-form textarea { font-size: 12px !important; line-height: 1.6; border-radius: 8px; }
+body #infra-modal .infra-form-hint { font-size: 12px !important; line-height: 1.6; }
+body .infra-side-drawer :is(h3, .infra-detail-title) { font-size: 16px !important; overflow-wrap: anywhere; }
+body .infra-side-drawer .infra-drawer-body { font-size: 12px; }
+body #infra-modal .infra-log-modal .infra-modal-body { overflow: hidden; padding: 14px; }
+body #infra-modal .infra-log-toolbar :is(input, select) { min-height: 34px; font-size: 12px !important; }
+body.vistamirror-fig1-skin :is(#view-infra-docker, #infra-modal) :is(input:not([type=checkbox]), select, textarea):focus { outline: none; border-color: #6998f5; box-shadow: inset 0 0 0 1px #6998f5; }
+body.vistamirror-fig1-skin #view-infra-docker .infra-docker-search:focus-within { border-color: #6998f5; box-shadow: inset 0 0 0 1px #6998f5; }
+body.vistamirror-fig1-skin #view-infra-docker .infra-docker-search input:focus { box-shadow: none; border: none; outline: none; }
+body #view-infra-docker button:disabled { cursor: not-allowed; }
+@media (max-width: 600px) {
+  body #view-infra-docker .infra-page-head h2 { font-size: 20px !important; }
+  body #view-infra-docker .infra-toolbar { flex-wrap: wrap; }
+  body #view-infra-docker .infra-docker-search { flex-basis: 100%; }
+  body #view-infra-docker :is(.infra-btn, .infra-action-btn) { min-height: 36px; }
+  body #view-infra-docker :is(.infra-tools-menu > summary, .infra-app-settings > summary) { min-height: 40px; }
+  body #infra-modal .infra-modal-panel { max-height: calc(100dvh - 24px); }
+  body #infra-modal :is(.infra-modal-head, .infra-modal-body) { padding: 14px 16px; }
+  body #infra-modal .infra-form :is(input:not([type=checkbox]), select) { font-size: 16px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body #view-infra-docker :is(button, .infra-app-card, summary span) { transition: none; }
+}
+
+body #view-infra-docker .infra-host-picker[hidden] { display: none; }
+
+/* Centered operation history with a fixed header/footer and scrollable records. */
+body #infra-docker-activity-drawer { inset: 50% auto auto 50%; transform: translate(-50%, -50%); width: min(900px, calc(100vw - 40px)); height: min(720px, calc(100dvh - 56px)); max-height: calc(100dvh - 56px); border-radius: 16px; background: #fff; backdrop-filter: none; box-shadow: 0 22px 80px #14223929; }
+body #infra-docker-activity-drawer[hidden] { display: none; }
+body #infra-docker-activity-drawer .infra-drawer-head { min-height: 0; padding: 18px 22px; flex-shrink: 0; background: #fff; }
+body #infra-docker-activity-drawer h3 { font-size: 18px !important; font-weight: 500; margin: 0; }
+body #infra-docker-activity-drawer .infra-activity-subtitle { margin: 5px 0 0; color: #8694a9; font-size: 12px; }
+body #infra-docker-activity-drawer .infra-activity-toolbar { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 1px solid #edf1f7; flex-shrink: 0; }
+body #infra-docker-activity-drawer .infra-activity-filters { display: flex; gap: 3px; padding: 3px; background: #f2f5fa; border-radius: 8px; }
+body #infra-docker-activity-drawer .infra-activity-filters button { border: none; background: transparent; border-radius: 6px; padding: 6px 12px; min-height: 30px; color: #7b8aa0; font-size: 12px; cursor: pointer; white-space: nowrap; box-shadow: none; transform: none; }
+body #infra-docker-activity-drawer .infra-activity-filters button.active { background: #fff; color: #3478ed; box-shadow: 0 1px 4px #2434510d; }
+body #infra-docker-activity-drawer #infra-activity-search { min-width: 0; width: 100%; height: 36px; min-height: 36px; border: 1px solid #e0e7f1; background: #fafbfe; border-radius: 8px; padding: 7px 11px; font-size: 12px; }
+body #infra-docker-activity-drawer #infra-activity-search:focus { outline: none; border-color: #6998f5; box-shadow: inset 0 0 0 1px #6998f5; }
+body #infra-docker-activity-drawer .infra-drawer-body { padding: 0 22px; overscroll-behavior: contain; overflow-anchor: none; }
+body #infra-docker-activity-drawer .infra-activity-record { border: none; border-bottom: 1px solid #edf1f7; border-radius: 0; background: #fff; }
+body #infra-docker-activity-drawer .infra-activity-record > summary { display: grid; grid-template-columns: 64px minmax(0, 1fr) 104px 16px; gap: 12px; align-items: center; min-height: 72px; padding: 12px 0; cursor: pointer; list-style: none; }
+body #infra-docker-activity-drawer summary::-webkit-details-marker { display: none; }
+body #infra-docker-activity-drawer .infra-activity-record > summary:hover { background: #f9fbfe; }
+body #infra-docker-activity-drawer .infra-state-pill { justify-self: start; min-height: 21px; font-size: 11px !important; font-weight: 400; border-radius: 5px; padding: 3px 7px; }
+body #infra-docker-activity-drawer .infra-state-pill.queued { color: #8c794b; background: #fbf4e6; }
+body #infra-docker-activity-drawer .infra-state-pill.running { color: #3577d4; background: #edf4ff; }
+body #infra-docker-activity-drawer .infra-state-pill.success { color: #278b71; background: #eaf8f2; }
+body #infra-docker-activity-drawer .infra-state-pill.failed { color: #bd5264; background: #fff0f3; }
+body #infra-docker-activity-drawer .infra-activity-name { min-width: 0; }
+body #infra-docker-activity-drawer .infra-activity-name strong { display: block; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; color: #34425b; }
+body #infra-docker-activity-drawer :is(.infra-activity-name, .infra-activity-time) small { display: block; font-size: 11px; color: #8996aa; margin-top: 4px; }
+body #infra-docker-activity-drawer .infra-activity-time { text-align: right; font-size: 11px; color: #8190a5; font-variant-numeric: tabular-nums; }
+body #infra-docker-activity-drawer .infra-activity-chevron { font-size: 14px; color: #8b9ab0; transition: transform .15s; }
+body #infra-docker-activity-drawer details[open] > summary .infra-activity-chevron { transform: rotate(180deg); }
+body #infra-docker-activity-drawer .infra-activity-detail { padding: 0 0 16px 76px; font-size: 12px; }
+body #infra-docker-activity-drawer .infra-activity-detail dl { margin: 0 0 12px; }
+body #infra-docker-activity-drawer .infra-activity-detail dl > div { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; margin: 8px 0; }
+body #infra-docker-activity-drawer .infra-activity-detail dt { color: #8996aa; }
+body #infra-docker-activity-drawer .infra-activity-detail dd { margin: 0; color: #52647e; overflow-wrap: anywhere; }
+body #infra-docker-activity-drawer :is(.infra-activity-error, .infra-activity-warning) { padding: 10px 12px; border-radius: 8px; line-height: 1.6; overflow-wrap: anywhere; background: #fff1f3; color: #b84b60; }
+body #infra-docker-activity-drawer .infra-activity-warning { background: #fff8e8; color: #987b3c; }
+body #infra-docker-activity-drawer .infra-activity-log { margin: 12px 0; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f7fb; border: 1px solid #e8edf5; border-radius: 8px; padding: 12px; color: #52647e; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
+body #infra-docker-activity-drawer .infra-activity-timings { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; padding: 0; color: #8391a6; font-size: 11px; }
+body #infra-docker-activity-drawer .infra-activity-timings b { margin-left: 6px; font-weight: 400; color: #52647e; }
+body #infra-docker-activity-drawer .infra-activity-progress { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 0 0 12px 76px; color: #5282c8; font-size: 11px; }
+body #infra-docker-activity-drawer progress { width: 100%; height: 4px; accent-color: #3478ed; }
+body #infra-docker-activity-drawer .infra-activity-footer { display: flex; justify-content: space-between; gap: 10px; padding: 12px 22px; border-top: 1px solid #e8edf5; color: #93a0b2; font-size: 11px; flex-shrink: 0; }
+body #infra-docker-activity-drawer .infra-live-badge { font-size: 11px; font-weight: 400; background: transparent; padding: 0; }
+@media (max-width: 600px) {
+  body #infra-docker-activity-drawer { width: calc(100vw - 24px); height: calc(100dvh - 32px); max-height: calc(100dvh - 32px); }
+  body #infra-docker-activity-drawer .infra-activity-toolbar { flex-wrap: wrap; padding: 12px 16px; }
+  body #infra-docker-activity-drawer :is(.infra-drawer-head, .infra-activity-footer) { padding: 14px 16px; }
+  body #infra-docker-activity-drawer .infra-drawer-body { padding: 0 16px; }
+  body #infra-docker-activity-drawer .infra-activity-record > summary { grid-template-columns: 55px minmax(0, 1fr) 78px 12px; gap: 8px; }
+  body #infra-docker-activity-drawer :is(.infra-activity-detail, .infra-activity-progress) { padding-left: 0; }
+  body #infra-docker-activity-drawer #infra-activity-search { font-size: 16px; }
+}

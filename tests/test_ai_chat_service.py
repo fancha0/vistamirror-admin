@@ -1,6 +1,9 @@
 import pathlib
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+from backend_modules.ai_assistant import AIRequestError
+from backend_modules.ai_task_agent import TaskOutcome
 
 from backend_modules.ai_chat_service import AIChatService
 from backend_modules.ai_host_adapter import AIHostAdapter
@@ -18,6 +21,36 @@ class AIChatServiceTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
+
+    def test_agent_mode_uses_multistep_runner_in_both_entrypoints(self):
+        for method in ('run_streaming', 'run_non_streaming'):
+            chat = AIChatService(self.service, question="查库再查缺集", ai_config={"enabled": True, "agentEnabled": True})
+            runtime = MagicMock()
+            runtime.support_service.return_value.build_safety_reply.return_value = None
+            runtime.context_service.return_value.build_conversation_context.return_value = ""
+            runtime.context_service.return_value.build_active_media_context.return_value = ""
+            with patch.object(chat, '_runtime', return_value=runtime), patch(
+                'backend_modules.ai_chat_service.AITaskAgent'
+            ) as runner, patch.object(chat, '_remember_answer'):
+                runner.return_value.run.return_value = TaskOutcome('缺 2 集', 'completed', [{'tool':'query','status':'returned'}])
+                getattr(chat, method)()
+                runner.return_value.run.assert_called_once_with('查库再查缺集', context='\n')
+                runtime.build_agent.assert_not_called()
+                runtime.reply_service.return_value.build.assert_called_once()
+
+    def test_permission_and_balance_errors_do_not_trigger_second_request(self):
+        for status in (401, 402, 403, 429):
+            chat = AIChatService(self.service, question="你好", ai_config={"enabled": True})
+            runtime = MagicMock()
+            runtime.support_service.return_value.build_safety_reply.return_value = None
+            runtime.build_agent.return_value.prepare_and_dispatch.return_value.handled = False
+            runtime.context_service.return_value.build_messages.return_value = []
+            with patch.object(chat, '_runtime', return_value=runtime), patch(
+                'backend_modules.ai_chat_service.stream_chat_completion',
+                side_effect=AIRequestError('HTTP ' + str(status), status=status)
+            ), patch('backend_modules.ai_chat_service.chat_completion') as fallback:
+                chat.run_streaming()
+                fallback.assert_not_called()
 
     def test_streaming_context_status_uses_saved_conversation_state(self) -> None:
         conversation_key = "chat:ctx-status"

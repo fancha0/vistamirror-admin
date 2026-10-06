@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .outbound_network import open_request
+
 from concurrent.futures import ThreadPoolExecutor
 import json
 import logging
@@ -1692,7 +1694,7 @@ class AIMediaServiceAdapter:
                 "User-Agent": "VistamirrorAI/1.0",
             },
         )
-        with urllib.request.urlopen(request, timeout=12) as response:
+        with open_request(request, timeout=12, store_path=self.store_path) as response:
             return json.loads(response.read().decode("utf-8", errors="replace"))
 
     def _read_store(self) -> dict[str, Any]:

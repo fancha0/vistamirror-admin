@@ -173,7 +173,8 @@
     if(type==="poster") return `<button class="db-poster" data-item="${esc(item.SeriesId||id)}" title="${esc(title)}"><span class="db-type">${item.Type==="Movie"?"电影":"剧集"}</span>${cover(item)}<strong>${esc(title)}</strong></button>`;
     const pct=watchProgress(item);
     const episode=item.Type==="Episode"?`S${String(item.ParentIndexNumber||1).padStart(2,"0")}E${String(item.IndexNumber||1).padStart(2,"0")}`:item.Type==="Movie"?"电影":"媒体库";
-    return `<button class="db-media-card${type==="history"?" db-watch-card":""}" data-item="${esc(id)}" aria-label="打开 ${esc(title)}"><div class="db-card-art">${cover(item)}${type==="history"&&pct>0&&pct<100?`<div class="db-progress"><i style="width:${pct}%"></i></div>`:""}</div><div class="db-media-copy"><strong>${esc(title)}</strong><small>${type==="library" ? item.ChildCount==null?"浏览媒体库":`${Number(item.ChildCount).toLocaleString()} 项` : `${episode} · ${watchStatus(item)}`}</small>${type==="history"?`<small class="db-watch-date">${esc(watchDate(item))}</small>`:""}</div></button>`;
+    const subtitle=type==="library" ? (item.ChildCount==null ? "" : `${Number(item.ChildCount).toLocaleString()} 项`) : `${episode} · ${watchStatus(item)}`;
+    return `<button class="db-media-card${type==="history"?" db-watch-card":""}" data-item="${esc(id)}" aria-label="打开 ${esc(title)}"><div class="db-card-art">${cover(item)}${type==="history"&&pct>0&&pct<100?`<div class="db-progress"><i style="width:${pct}%"></i></div>`:""}</div><div class="db-media-copy"><strong>${esc(title)}</strong>${subtitle ? `<small>${esc(subtitle)}</small>` : ""}${type==="history"?`<small class="db-watch-date">${esc(watchDate(item))}</small>`:""}</div></button>`;
   }
   function recent(items) {
     const seen=new Set(); const unique=items.filter(i=>{const key=i.SeriesId||i.Id;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,20);

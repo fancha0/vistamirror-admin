@@ -505,7 +505,7 @@ const appState = {
   renewals: loadJson(STORAGE_KEYS.renewals, {}),
   botConfig: loadJson(STORAGE_KEYS.botConfig, DEFAULT_BOT_CONFIG),
   notificationConfig: loadJson(STORAGE_KEYS.notificationConfig, DEFAULT_NOTIFICATION_CONFIG),
-  aiConfig: loadJson(STORAGE_KEYS.aiConfig, DEFAULT_AI_CONFIG),
+  aiConfig: { ...loadJson(STORAGE_KEYS.aiConfig, DEFAULT_AI_CONFIG), apiKey: "" },
   moviePilotConfig: loadJson(STORAGE_KEYS.moviePilotConfig, DEFAULT_MOVIEPILOT_CONFIG),
   coverStudioConfig: loadJson(STORAGE_KEYS.coverStudioConfig, DEFAULT_COVER_STUDIO_CONFIG),
   coverStudioMode: localStorage.getItem(STORAGE_KEYS.coverStudioMode) === "auto" ? "auto" : "manual",
@@ -971,16 +971,28 @@ function normalizeAiConfig(rawConfig) {
   if (!Number.isFinite(maxTokens)) {
     maxTokens = DEFAULT_AI_CONFIG.maxTokens;
   }
-  maxTokens = Math.max(128, Math.min(4000, maxTokens));
+  maxTokens = Math.max(128, Math.min(131072, maxTokens));
   let contextTokensK = Number.parseInt(String(config.contextTokensK ?? DEFAULT_AI_CONFIG.contextTokensK), 10);
   if (!Number.isFinite(contextTokensK)) {
     contextTokensK = DEFAULT_AI_CONFIG.contextTokensK;
   }
   contextTokensK = Math.max(4, Math.min(1024, contextTokensK));
   return {
+    protocol: ['chat','responses','anthropic','gemini'].includes(config.protocol) ? config.protocol : 'chat',
+    authMode: config.authMode || 'auto',
+    temperatureMode: config.temperatureMode || 'custom',
+    tokenLimitMode: config.tokenLimitMode || 'custom',
+    chatTokenField: config.chatTokenField || 'max_tokens',
+    reasoningEffort: config.reasoningEffort || 'default',
+    streamEnabled: config.streamEnabled !== false,
+    agentEnabled: Boolean(config.agentEnabled),
+    agentMaxSteps: Math.max(2, Math.min(10, Number(config.agentMaxSteps) || 6)),
+    hasExtraHeaders: Boolean(config.hasExtraHeaders),
+    extraHeaderNames: Array.isArray(config.extraHeaderNames) ? config.extraHeaderNames : [],
     enabled: Boolean(config.enabled ?? DEFAULT_AI_CONFIG.enabled),
     baseUrl: String(config.baseUrl || DEFAULT_AI_CONFIG.baseUrl).trim().replace(/\/+$/, ""),
     apiKey: String(config.apiKey || "").trim(),
+    hasApiKey: Boolean(config.hasApiKey),
     model: String(config.model || DEFAULT_AI_CONFIG.model).trim() || DEFAULT_AI_CONFIG.model,
     temperature,
     maxTokens,
@@ -1407,6 +1419,7 @@ function renderEnvControlledState() {
       elements.botEnvManagedHint.textContent = "该配置由环境变量控制，请在 .env 或 docker-compose.yml 中修改。";
     }
   }
+  window.AISettings?.lockControls();
 }
 
 appState.config = normalizeAppConfig(appState.config);
@@ -2841,30 +2854,42 @@ function onUnauthorizedDetected() {
 
 async function inviteApiFetch(path, options = {}) {
   requireAdminReadyForRequest(path);
-  const response = await fetch(path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
-  });
+  const configRequest = /^\/api\/.+\/config$/.test(String(path));
+  const controller = configRequest && !options.signal ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+  try {
+    const response = await fetch(path, {
+      ...options,
+      signal: options.signal || controller?.signal,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+      }
+    });
 
-  const contentType = response.headers.get("content-type") || "";
-  const body = contentType.includes("application/json") ? await response.json() : await response.text();
-  const isAuthRoute = String(path || "").startsWith("/api/auth/");
-  if (response.status === 401 && !isAuthRoute) {
-    onUnauthorizedDetected();
-  }
-  if (!response.ok) {
-    if (body && typeof body === "object" && body.error) {
-      const apiError = new Error(body.error);
-      apiError.status = response.status;
-      apiError.payload = body;
-      throw apiError;
+    const contentType = response.headers.get("content-type") || "";
+    const body = contentType.includes("application/json") ? await response.json() : await response.text();
+    const isAuthRoute = String(path || "").startsWith("/api/auth/");
+    if (response.status === 401 && !isAuthRoute) {
+      onUnauthorizedDetected();
     }
-    throw new Error(typeof body === "string" ? body : `请求失败 ${response.status}`);
+    if (!response.ok) {
+      if (body && typeof body === "object" && body.error) {
+        const apiError = new Error(body.error);
+        apiError.status = response.status;
+        apiError.payload = body;
+        throw apiError;
+      }
+      throw new Error(typeof body === "string" ? body : `请求失败 ${response.status}`);
+    }
+    if (configRequest && body?.ok === false) throw new Error(body.error || body.detail || "配置请求未完成");
+    return body;
+  } catch (error) {
+    if (controller?.signal.aborted) throw new Error("配置请求超时，保存结果尚未确认。请重新读取配置核对后再重试。");
+    throw error;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
-  return body;
 }
 
 async function fetchAuthMe() {
@@ -3701,7 +3726,7 @@ async function refreshInviteSyncStatus(options = {}) {
         tmdbRegion: String(backendConfig.tmdbRegion || "CN").trim().toUpperCase() || "CN"
       });
     }
-    if (result?.libraryDirectoryConfig && typeof result.libraryDirectoryConfig === "object") {
+    if (!window.AISettings?.preserveDraft("directory") && result?.libraryDirectoryConfig && typeof result.libraryDirectoryConfig === "object") {
       appState.libraryDirectoryConfig = normalizeLibraryDirectoryConfig(result.libraryDirectoryConfig);
     }
     appState.envControlledFields = mergeEnvControlledFields(result?.envControlledFields, "embyConfig");
@@ -5951,6 +5976,8 @@ async function createUserFromModal() {
 }
 
 async function openUserConfigModal(userId) {
+  const saveFeedback = document.getElementById("uc-config-save-feedback");
+  if (saveFeedback) saveFeedback.textContent = "";
   const user = getUserById(userId);
   if (!user || !elements.ucUserConfigModal) {
     return;
@@ -6010,6 +6037,7 @@ async function openUserConfigModal(userId) {
 }
 
 function closeUserConfigModal() {
+  if (appState.userConfigSaving) return;
   if (!elements.ucUserConfigModal) {
     return;
   }
@@ -6018,10 +6046,12 @@ function closeUserConfigModal() {
 }
 
 async function saveUserConfig() {
+  if (appState.userConfigSaving) return;
+  const feedback = document.getElementById("uc-config-save-feedback");
   const userId = appState.userConfigEditingId;
   const user = userId ? getUserById(userId) : null;
   if (!user) {
-    showToast("未找到用户，无法保存。", 1200);
+    if (feedback) feedback.textContent = "未找到用户，无法保存。请关闭后重新打开。";
     return;
   }
 
@@ -6047,16 +6077,22 @@ async function saveUserConfig() {
   const note = String(elements.ucConfigNote?.value || "").trim();
   const expiry = String(elements.ucConfigExpiry?.value || "").trim();
   if (newPassword && newPassword.length < 6) {
-    showToast("新密码至少 6 位。", 1200);
+    if (feedback) feedback.textContent = "新密码至少 6 位，尚未保存。";
     return;
   }
 
+  appState.userConfigSaving = true;
+  let policySaved = false;
+  if (feedback) feedback.textContent = "正在保存用户配置…";
+  const button = elements.ucUserConfigSaveBtn;
+  if (button) { button.disabled = true; button.textContent = "保存中…"; }
   try {
     await embyFetch(`/Users/${user.Id}/Policy`, {
       method: "POST",
       body: JSON.stringify(nextPolicy)
     });
 
+    policySaved = true;
     if (newPassword) {
       await embyFetch(`/Users/${user.Id}/Password`, {
         method: "POST",
@@ -6077,11 +6113,15 @@ async function saveUserConfig() {
     };
     persistLocalState();
     addSyncEvent("用户配置已保存", `${user.Name} 的用户配置已更新。`, "success");
+    appState.userConfigSaving = false;
     closeUserConfigModal();
     renderAll();
   } catch (error) {
     addSyncEvent("用户配置保存失败", error.message || "未知错误", "danger");
-    showToast("保存失败，请检查连接或权限。", 1200);
+    if (feedback) feedback.textContent = `${policySaved ? "权限已更新，后续保存未完成" : "用户配置保存未完成"}：${error.message || "请检查连接或权限"}。请核对后重试。`;
+  } finally {
+    appState.userConfigSaving = false;
+    if (button) { button.disabled = false; button.textContent = "保存"; }
   }
 }
 
@@ -7720,7 +7760,7 @@ function persistLocalState() {
   saveJson(STORAGE_KEYS.renewals, appState.renewals);
   saveJson(STORAGE_KEYS.botConfig, appState.botConfig);
   saveJson(STORAGE_KEYS.notificationConfig, appState.notificationConfig);
-  saveJson(STORAGE_KEYS.aiConfig, appState.aiConfig);
+  saveJson(STORAGE_KEYS.aiConfig, { ...appState.aiConfig, apiKey: "", extraHeaders: undefined });
   saveJson(STORAGE_KEYS.moviePilotConfig, appState.moviePilotConfig);
   saveJson(STORAGE_KEYS.coverStudioConfig, appState.coverStudioConfig);
   saveJson(STORAGE_KEYS.libraryDirectoryConfig, appState.libraryDirectoryConfig);
@@ -7760,7 +7800,7 @@ function formatLibraryDirectoryCategories(categories) {
       if (!label && !pathValue) {
         return "";
       }
-      return `${label}${aliases.length ? ` | ${aliases.join(",")}` : ""}${pathValue ? ` | ${pathValue}` : ""}`;
+      return `${label} | ${aliases.join(",")} | ${pathValue}`;
     })
     .filter(Boolean)
     .join("\n");
@@ -7829,6 +7869,7 @@ function readLibraryDirectoryConfigFromInputs() {
 }
 
 function renderLibraryDirectorySettings() {
+  if (window.AISettings?.preserveDraft("directory")) return;
   const root = getPrimaryLibraryDirectoryRoot();
   if (elements.libraryDirectoryRootPath) {
     elements.libraryDirectoryRootPath.value = root.path || "";
@@ -9061,39 +9102,7 @@ async function saveMediaConfig() {
 }
 
 async function saveAiConfig() {
-  if (!elements.settingsSaveBtn || elements.settingsSaveBtn.disabled) {
-    return;
-  }
-
-  const aiConfig = readAiConfigFromInputs();
-  const moviePilotConfig = readMoviePilotConfigFromInputs();
-  const libraryDirectoryConfig = readLibraryDirectoryConfigFromInputs();
-  appState.aiConfig = aiConfig;
-  appState.moviePilotConfig = moviePilotConfig;
-  appState.libraryDirectoryConfig = libraryDirectoryConfig;
-  persistLocalState();
-  addSyncEvent("AI 配置已保存", "AI 服务接入参数与本地目录分类已更新。", "success");
-  updateLibraryDirectoryFeedback({ saved: true });
-
-  try {
-    await pushAiConfigToServer(aiConfig, { silent: true });
-    await pushMoviePilotConfigToServer(moviePilotConfig, { silent: true });
-    await Promise.all([
-      loadAiConfigFromServer({ silent: true }),
-      loadMoviePilotConfigFromServer({ silent: true })
-    ]);
-    showToast("AI 配置已保存", 1200);
-  } catch (error) {
-    if (elements.aiFeedback) {
-      elements.aiFeedback.textContent = `AI 配置未保存：${error.message || "未知错误"}`;
-    }
-    if (elements.moviePilotFeedback) {
-      elements.moviePilotFeedback.textContent = `MoviePilot 配置未保存：${error.message || "未知错误"}`;
-    }
-    showToast("AI 配置未保存", 1200);
-  }
-
-  markSettingsSaveSuccess();
+  return window.AISettings?.save("ai") ?? false;
 }
 
 async function saveSettingsConfig() {
@@ -9128,6 +9137,7 @@ function readMoviePilotConfigFromInputs() {
 }
 
 function renderMoviePilotSettings() {
+  if (window.AISettings?.preserveDraft("mp")) return;
   const config = normalizeMoviePilotConfig({ ...DEFAULT_MOVIEPILOT_CONFIG, ...appState.moviePilotConfig });
   if (elements.moviePilotEnabled) {
     elements.moviePilotEnabled.checked = Boolean(config.enabled);
@@ -9172,6 +9182,7 @@ function updateMoviePilotFeedback(options = {}) {
 }
 
 function renderAiSettings() {
+  if (window.AISettings?.preserveDraft("ai")) return;
   const config = normalizeAiConfig({ ...DEFAULT_AI_CONFIG, ...appState.aiConfig });
   if (elements.aiEnabled) {
     elements.aiEnabled.checked = Boolean(config.enabled);
@@ -9180,7 +9191,8 @@ function renderAiSettings() {
     elements.aiBaseUrl.value = config.baseUrl || DEFAULT_AI_CONFIG.baseUrl;
   }
   if (elements.aiApiKey) {
-    elements.aiApiKey.value = config.apiKey || "";
+    elements.aiApiKey.value = "";
+    elements.aiApiKey.placeholder = config.hasApiKey ? "已配置密钥，留空保留" : "输入 API Key";
   }
   if (elements.aiModel) {
     elements.aiModel.value = config.model || DEFAULT_AI_CONFIG.model;
@@ -9194,6 +9206,7 @@ function renderAiSettings() {
   if (elements.aiContextTokensK) {
     elements.aiContextTokensK.value = String(config.contextTokensK ?? DEFAULT_AI_CONFIG.contextTokensK);
   }
+  window.AICompatibility?.render(config);
   updateAiFeedbackFromInputs({ saved: true });
 }
 
@@ -9225,7 +9238,7 @@ function updateAiFeedbackFromInputs(options = {}) {
     elements.aiFeedback.textContent = "AI 未启用，Telegram 不会触发媒体问答。";
     return;
   }
-  if (!formConfig.baseUrl || !formConfig.apiKey || !formConfig.model) {
+  if (!formConfig.baseUrl || ((document.getElementById("ai-auth-mode")?.value || appState.aiConfig?.authMode) !== "none" && !(formConfig.apiKey || appState.aiConfig?.hasApiKey)) || !formConfig.model) {
     elements.aiFeedback.textContent = "AI 已开启，请补齐 Base URL、API Key 和模型名称后保存。";
     return;
   }
@@ -9257,6 +9270,8 @@ async function loadAiConfigFromServer(options = {}) {
 async function pushAiConfigToServer(nextConfig, options = {}) {
   const { silent = false } = options;
   const payloadConfig = { ...nextConfig };
+  delete payloadConfig.hasApiKey;
+  if (!payloadConfig.apiKey) delete payloadConfig.apiKey;
   const aiManaged = appState?.envControlledFields?.aiConfig || [];
   if (aiManaged.includes("baseUrl")) {
     delete payloadConfig.baseUrl;
@@ -9343,32 +9358,7 @@ async function pushMoviePilotConfigToServer(nextConfig, options = {}) {
 }
 
 async function testMoviePilotConfig() {
-  if (!elements.moviePilotTestBtn || elements.moviePilotTestBtn.disabled) {
-    return;
-  }
-  const config = readMoviePilotConfigFromInputs();
-  const original = elements.moviePilotTestBtn.textContent || "测试连接";
-  elements.moviePilotTestBtn.disabled = true;
-  elements.moviePilotTestBtn.textContent = "测试中";
-  updateMoviePilotFeedback({ message: "正在连接 MoviePilot MCP..." });
-  try {
-    const result = await inviteApiFetch("/api/moviepilot/test", {
-      method: "POST",
-      body: JSON.stringify({ moviePilotConfig: config })
-    });
-    const toolCount = Number(result?.toolCount || 0);
-    const readToolCount = Number(result?.readToolCount || 0);
-    updateMoviePilotFeedback({
-      message: "连接成功：发现 " + toolCount + " 个 MoviePilot MCP 工具。"
-    });
-    showToast("MoviePilot 连接测试成功", 1200);
-  } catch (error) {
-    updateMoviePilotFeedback({ message: "MoviePilot 连接测试失败：" + (error.message || "未知错误") });
-    showToast("MoviePilot 连接测试失败", 1400);
-  } finally {
-    elements.moviePilotTestBtn.disabled = false;
-    elements.moviePilotTestBtn.textContent = original;
-  }
+  return window.AISettings?.test("mp");
 }
 
 function readDrive115ConfigFromInputs() {
@@ -9657,6 +9647,59 @@ function readStrm115ConfigFromInputs() {
   });
 }
 
+let strm115Loaded = false;
+let strm115Busy = false;
+let strm115CleanupCount = 0;
+function strm115HasDraft() {
+  const saved = normalizeStrm115Config(appState.strm115Config);
+  const draft = readStrm115ConfigFromInputs();
+  return Object.keys(draft).some(key => !['hasSigningSecret', 'updatedAt', 'includeFileName'].includes(key) && draft[key] !== saved[key]);
+}
+function updateStrm115DraftState() {
+  const dirty = strm115HasDraft();
+  const node = document.getElementById('strm115-draft-state');
+  node.textContent = dirty ? '有未保存的修改' : '配置已保存';
+  node.classList.toggle('is-dirty', dirty);
+  document.getElementById('strm115-floating-save').hidden = !dirty;
+  const base = String(elements.strm115PublicBaseUrl?.value || '').trim().replace(/\/$/, '');
+  const link = document.getElementById('strm115-open-emby');
+  try {
+    const url = new URL(base);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw Error();
+    link.href = base + '/web/index.html#!/home'; link.hidden = false;
+  } catch { link.removeAttribute('href'); link.hidden = true; }
+}
+function requireStrm115Saved() {
+  if (!strm115HasDraft()) return true;
+  showToast('有未保存的修改，请先保存配置，再执行操作。', 2200);
+  updateStrm115DraftState();
+  elements.strm115SaveBtn?.focus();
+  return false;
+}
+function strm115SummaryText(summary) {
+  if (summary.mode === 'quick_verify') return `源目录连接正常 · 首页 ${summary.rootItems ?? 0} 项${summary.hasMore ? '（还有后续页）' : ''}\n已索引 ${summary.knownVideos ?? 0} 个视频 · 本次仅校验，不生成或删除文件`;
+  return `扫描 ${summary.scanned ?? 0} 项 · 视频 ${summary.videos ?? 0} 个\n新增 ${summary.created ?? 0} · 更新 ${summary.updated ?? 0} · 无变化 ${summary.unchanged ?? 0} · 失败 ${summary.failed ?? 0}\n本批 ${summary.pages ?? 0} 页 · 剩余 ${summary.remainingDirectories ?? 0} 个目录`;
+}
+function setStrm115Busy(busy) {
+  strm115Busy = busy;
+  ['strm115-save-btn','strm115-floating-save-btn','strm115-sync-btn','strm115-preview-btn','strm115-full-sync-btn','strm115-rewrite-links-btn','strm115-cleanup-preview-btn','strm115-emby-refresh-btn','strm115-playback-test'].forEach(id => {
+    const button = document.getElementById(id); if (button) button.disabled = busy;
+  });
+  document.getElementById('strm115-cleanup-confirm-btn').disabled = busy || !strm115CleanupCount;
+  document.querySelectorAll('#view-strm-115 .strm115-console input:not([readonly]), #view-strm-115 .strm115-console select').forEach(node => { node.disabled = busy; });
+}
+async function checkStrm115Entry() {
+  if (!requireStrm115Saved()) return;
+  const button = document.getElementById('strm115-entry-check');
+  const result = document.getElementById('strm115-entry-result');
+  button.disabled = true; result.textContent = '正在从服务器检测播放入口…';
+  try {
+    const data = await inviteApiFetch('/api/drive115/strm/entry-check', {method:'POST',body:'{}'});
+    result.textContent = `入口可达 · Emby ${data.version} · ${data.elapsedMs} ms（服务器检测）`;
+  } catch (error) { result.textContent = error.message || '入口检测失败'; }
+  finally { button.disabled = false; }
+}
+
 let strm115LogConsole = null;
 function getStrm115LogConsole() {
   if (!strm115LogConsole) strm115LogConsole = window.StrmLogConsole.create(inviteApiFetch, copyTextToClipboard);
@@ -9683,16 +9726,17 @@ function renderStrm115Samples(samples) {
 async function testStrm115Playback() {
   const button = document.getElementById("strm115-playback-test"), result = document.getElementById("strm115-test-result"), link = document.getElementById("strm115-test-link");
   const fileId = document.getElementById("strm115-test-file").value;
+  if (!requireStrm115Saved() || strm115Busy) return;
   if (!fileId) { result.textContent = "请先同步视频并刷新列表。"; return; }
-  button.disabled = true; link.hidden = true;
+  setStrm115Busy(true); link.hidden = true;
   result.textContent = "正在解析 115 客户端直链并读取视频数据…";
   try {
     const data = await inviteApiFetch("/api/drive115/strm/playback-test", {method:"POST",body:JSON.stringify({fileId})});
-    result.textContent = `已读取 ${data.readBytes} 字节 · ${data.elapsedMs} ms · ${data.rangeSupported ? "支持分段读取" : "未确认分段读取"}。${data.message}`;
+    result.innerHTML = `<span class="is-passed">① 地址解析通过 · ${Number(data.resolveMs || 0)} ms</span><span class="is-passed">② 视频读取通过 · ${Number(data.readBytes)} 字节 · 总耗时 ${Number(data.elapsedMs)} ms</span><span class="${data.rangeSupported ? 'is-passed' : 'is-warning'}">③ ${data.rangeSupported ? '分段读取通过' : '分段读取未确认，需验证拖动'}</span><small>仅验证服务器读取 1 KiB；请在 Emby 验证起播和拖动。</small>`;
     const url = new URL(data.streamUrl);
     if (["http:", "https:"].includes(url.protocol)) { link.href = url.href; link.hidden = false; }
   } catch (error) { result.textContent = `测试失败：${error.message || "未知错误"}`; }
-  finally { button.disabled = false; }
+  finally { setStrm115Busy(false); }
 }
 
 function renderStrm115Overview(config, status) {
@@ -9713,6 +9757,7 @@ function renderStrm115Overview(config, status) {
 }
 
 function renderStrm115Console() {
+  if (!strm115Loaded) return;
   const config = normalizeStrm115Config({ ...DEFAULT_STRM115_CONFIG, ...appState.strm115Config });
   const status = appState.strm115Status || {};
   renderStrm115Overview(config, status);
@@ -9733,32 +9778,54 @@ function renderStrm115Console() {
     const summary = status.lastSummary || {};
     elements.strm115Status.textContent = !config.enabled
       ? "服务未启用 · 保存并启用后可预览或生成 STRM。"
-      : `已索引 ${Number(status.fileCount || 0)} 个视频${status.lastSyncedAt ? `\n最近完整同步：${status.lastSyncedAt}` : ""}${summary.videos !== undefined ? `\n本批视频：${summary.videos} · 剩余目录：${summary.remainingDirectories || 0}` : ""}${Number(status.orphanCount || 0) ? `\n待清理孤儿：${status.orphanCount} 项` : ""}`;
+      : `已索引 ${Number(status.fileCount || 0)} 个视频${status.lastSyncedAt ? `\n最近完整同步：${new Date(status.lastSyncedAt).toLocaleString("zh-CN", {hour12:false})}` : ""}${summary.videos !== undefined ? `\n${strm115SummaryText(summary)}\n${summary.complete ? "本轮扫描完成" : "断点已保存，可继续下一批"}` : ""}${Number(status.orphanCount || 0) ? `\n待清理孤儿：${status.orphanCount} 项` : ""}`;
   }
   if (elements.strm115CleanupConfirmBtn) {
-    const count = Number(status.orphanCount || 0);
-    elements.strm115CleanupConfirmBtn.disabled = count <= 0;
-    elements.strm115CleanupConfirmBtn.textContent = `确认清理 ${count} 项`;
+    elements.strm115CleanupConfirmBtn.disabled = strm115Busy || strm115CleanupCount <= 0;
+    elements.strm115CleanupConfirmBtn.textContent = `确认清理 ${strm115CleanupCount} 项`;
+  }
+  updateStrm115DraftState();
+  if (elements.strm115SyncBtn && !strm115Busy) {
+    elements.strm115SyncBtn.textContent = status.syncState?.active ? "继续下一批同步" : "开始同步";
   }
 }
 
+function setStrm115LoadState(error = "") {
+  const page = document.getElementById("view-strm-115");
+  page.classList.toggle("is-loading", !strm115Loaded);
+  page.setAttribute("aria-busy", String(!strm115Loaded && !error));
+  document.getElementById("strm115-load-panel").hidden = strm115Loaded;
+  document.getElementById("strm115-load-message").textContent = error
+    ? `读取配置失败：${error}。请重新读取，当前未修改服务器配置。`
+    : "正在读取 STRM 配置与同步状态…";
+  document.getElementById("strm115-load-retry").hidden = !error;
+}
 async function loadStrm115Config(options = {}) {
+  if (!isAdminReady()) return false;
+  if (!strm115Loaded) setStrm115LoadState();
   try {
     const result = await inviteApiFetch("/api/drive115/strm/config");
     renderStrm115Samples(result?.samples || []);
     appState.strm115Config = normalizeStrm115Config({ ...DEFAULT_STRM115_CONFIG, ...(result?.strm115Config || {}) });
     appState.strm115Status = result?.status || {};
+    strm115Loaded = true;
     renderStrm115Console();
+    setStrm115LoadState();
     return true;
   } catch (error) {
-    if (!options.silent) appendStrm115Log(`读取配置失败：${error.message || "未知错误"}`);
-    renderStrm115Console();
+    if (!strm115Loaded) setStrm115LoadState(error.message || "未知错误");
+    else if (!options.silent) showToast(`读取配置失败：${error.message || "未知错误"}`, 2200);
     return false;
   }
 }
 
 async function saveStrm115Config() {
   const button = elements.strm115SaveBtn;
+  const floatingButton = document.getElementById("strm115-floating-save-btn");
+  if (button?.disabled) return;
+  if (floatingButton) { floatingButton.disabled = true; floatingButton.textContent = "保存中…"; }
+  const feedback = document.getElementById("strm115-save-feedback");
+  if (feedback) feedback.textContent = "正在保存配置…";
   if (button) { button.disabled = true; button.textContent = "保存中..."; }
   try {
     const result = await inviteApiFetch("/api/drive115/strm/config", { method: "POST", body: JSON.stringify({ strm115Config: readStrm115ConfigFromInputs() }) });
@@ -9767,24 +9834,31 @@ async function saveStrm115Config() {
     appState.strm115Status = result?.status || appState.strm115Status;
     if (!elements.strm115LogModal?.hidden) loadStrm115RunLogs({ silent: true });
     renderStrm115Console();
+    if (feedback) feedback.textContent = "STRM 配置已保存。";
+    strm115CleanupCount = 0;
+    document.getElementById("strm115-cleanup-list").hidden = true;
+    elements.strm115CleanupConfirmBtn.disabled = true;
     showToast("STRM 配置已保存", 1200);
   } catch (error) {
+    if (feedback) feedback.textContent = `保存未完成：${error.message || "未知错误"}。填写内容已保留。`;
     showToast(`STRM 配置保存失败：${error.message || "未知错误"}`, 1600);
   } finally {
     if (button) { button.disabled = false; button.textContent = "保存配置"; }
+    if (floatingButton) { floatingButton.disabled = false; floatingButton.textContent = "保存配置"; }
   }
 }
 
 async function rewriteStrm115Links() {
+  if (strm115Busy || !requireStrm115Saved()) return;
   const button = document.getElementById("strm115-rewrite-links-btn");
   const result = document.getElementById("strm115-rewrite-result");
   const saved = normalizeStrm115Config(appState.strm115Config);
   const draft = readStrm115ConfigFromInputs();
   if (["linkFormat", "publicBaseUrl", "outputDir", "enabled"].some(key => saved[key] !== draft[key])) {
-    result.textContent = "播放配置有未保存的修改，请先保存配置，再更新已生成 STRM。";
+    result.textContent = "播放配置有未保存的修改，请先保存配置，再更新播放链接。";
     return;
   }
-  button.disabled = true;
+  setStrm115Busy(true);
   button.textContent = "更新中…";
   result.textContent = "正在按现有索引更新 STRM 地址，不扫描网盘…";
   try {
@@ -9795,53 +9869,87 @@ async function rewriteStrm115Links() {
   } catch (error) {
     result.textContent = `更新失败：${error.message || "未知错误"}`;
   } finally {
-    button.disabled = false;
-    button.textContent = "更新已生成 STRM";
+    setStrm115Busy(false);
+    button.textContent = "更新播放链接";
   }
 }
 
 async function runStrm115Sync(mode) {
+  if (strm115Busy || !requireStrm115Saved()) return;
   const isVerify = mode === "quick_verify";
-  const isFull = mode === "full";
-  const button = isVerify ? elements.strm115PreviewBtn : isFull ? elements.strm115FullSyncBtn : elements.strm115SyncBtn;
-  const originalText = button?.textContent || "执行";
-  if (button) { button.disabled = true; button.textContent = isVerify ? "校验中..." : "同步中..."; }
+  const button = isVerify ? elements.strm115PreviewBtn : mode === "full" ? elements.strm115FullSyncBtn : elements.strm115SyncBtn;
+  const originalText = button.textContent;
+  const progress = document.getElementById('strm115-sync-progress');
+  strm115CleanupCount = 0;
+  document.getElementById('strm115-cleanup-list').hidden = true;
+  setStrm115Busy(true);
+  button.textContent = isVerify ? '校验中…' : '同步中…';
+  progress.hidden = false; progress.classList.add('is-running');
+  progress.textContent = isVerify ? '正在校验现有索引…' : '同步已启动，等待目录扫描…';
+  const started = Date.now(); let active = true, polling = false;
+  const poll = async () => {
+    if (!active || polling || document.hidden) return;
+    polling = true;
+    try {
+      const data = await inviteApiFetch('/api/drive115/strm/logs?limit=100');
+      const event = (data.events || []).find(row => new Date(row.time).getTime() >= started - 1000 && ['strm115_scan','strm115_progress'].includes(row.action));
+      if (active && event) progress.textContent = `正在扫描：${event.detail?.path || '/'}\n${event.action === 'strm115_progress' ? strm115SummaryText(event.detail || {}) : '等待当前目录返回数据…'}`;
+    } catch { /* The operation response remains authoritative if log polling fails. */ }
+    finally { polling = false; }
+  };
+  const timer = setInterval(poll, 2000);
   try {
-    const result = await inviteApiFetch("/api/drive115/strm/sync", { method: "POST", body: JSON.stringify({ mode }) });
-    appState.strm115Status = result?.status || appState.strm115Status;
-    const summary = result?.summary || {};
-    if (!elements.strm115LogModal?.hidden) loadStrm115RunLogs({ silent: true });
-    renderStrm115Console();
-    showToast(isVerify ? "快速校验完成" : summary.complete ? "STRM 同步周期完成" : `本批完成，剩余 ${summary.remainingDirectories || 0} 个目录`, 1800);
+    const result = await inviteApiFetch('/api/drive115/strm/sync', {method:'POST',body:JSON.stringify({mode})});
+    active = false;
+    appState.strm115Status = result.status || appState.strm115Status;
+    const summary = result.summary || {};
+    elements.strm115Status.textContent = `已索引 ${appState.strm115Status.fileCount || 0} 个视频${appState.strm115Status.lastSyncedAt ? "\n最近完整同步：" + new Date(appState.strm115Status.lastSyncedAt).toLocaleString("zh-CN", {hour12:false}) : ""}`;
+    progress.textContent = `${isVerify ? '快速校验完成' : summary.complete ? '本轮扫描完成' : '本批完成，断点已保存'}\n${strm115SummaryText(summary)}${result.errors?.length ? '\n首个错误：' + result.errors[0].error : ''}`;
+    renderStrm115Overview(normalizeStrm115Config(appState.strm115Config), appState.strm115Status);
+    try { renderStrm115Samples((await inviteApiFetch('/api/drive115/strm/config')).samples); } catch { /* A list refresh failure must not relabel a completed sync as failed. */ }
   } catch (error) {
-    showToast(`STRM ${isVerify ? "校验" : "同步"}失败：${error.message || "未知错误"}`, 1800);
+    progress.textContent = `操作未完成：${error.message || '未知错误'}\n如请求超时，请查看运行日志确认后台状态，再决定是否重试。`;
   } finally {
-    if (button) { button.disabled = false; button.textContent = originalText; }
+    active = false; clearInterval(timer); progress.classList.remove('is-running');
+    setStrm115Busy(false); button.textContent = originalText;
+    elements.strm115SyncBtn.textContent = appState.strm115Status?.syncState?.active ? '继续下一批同步' : '开始同步';
+    updateStrm115DraftState();
   }
 }
 
 async function previewStrm115Cleanup(confirm = false) {
+  if (strm115Busy || !requireStrm115Saved()) return;
+  if (confirm && (!strm115CleanupCount || !window.confirm(`将删除预览中的 ${strm115CleanupCount} 个 STRM 文件，原始云盘视频不会删除。确定清理？`))) return;
   const button = confirm ? elements.strm115CleanupConfirmBtn : elements.strm115CleanupPreviewBtn;
   const originalText = button?.textContent || "清理";
-  if (button) { button.disabled = true; button.textContent = confirm ? "清理中..." : "读取中..."; }
+  setStrm115Busy(true);
+  if (button) { button.textContent = confirm ? "清理中..." : "读取中..."; }
   try {
     const result = await inviteApiFetch("/api/drive115/strm/cleanup", { method: "POST", body: JSON.stringify({ confirm }) });
     appState.strm115Status = result?.status || appState.strm115Status;
     renderStrm115Console();
     if (!confirm && Array.isArray(result?.items) && result.items.length) {
-      openStrm115RunLogs();
-      showToast(`找到 ${result.count || result.items.length} 个孤儿 STRM，可确认清理`, 1800);
+      strm115CleanupCount = Number(result.count || result.items.length);
+      const list = document.getElementById('strm115-cleanup-list'); list.hidden = false;
+      list.innerHTML = `<p>已从扫描索引移除，待清理 ${strm115CleanupCount} 项。下方最多展示 100 项；确认会处理全部 ${strm115CleanupCount} 项。</p>` + result.items.map(item => `<div><strong>${escapeHtml(item.path || '未命名文件')}</strong><small>${escapeHtml(item.strmPath || '')}</small></div>`).join('');
+      elements.strm115CleanupConfirmBtn.disabled = false;
+      elements.strm115CleanupConfirmBtn.textContent = `确认清理 ${strm115CleanupCount} 项`;
     } else {
+      strm115CleanupCount = 0;
+      document.getElementById('strm115-cleanup-list').hidden = true;
+      elements.strm115CleanupConfirmBtn.disabled = true;
       showToast(confirm ? `已清理 ${result?.removed || 0} 个 STRM` : "当前没有可清理的孤儿 STRM", 1500);
     }
   } catch (error) {
     showToast(`孤儿清理失败：${error.message || "未知错误"}`, 1800);
   } finally {
-    if (button) { button.disabled = false; button.textContent = originalText; }
+    setStrm115Busy(false);
+    if (button) { button.disabled = confirm && !strm115CleanupCount; button.textContent = confirm ? `确认清理 ${strm115CleanupCount} 项` : originalText; }
   }
 }
 
 async function refreshStrm115Emby() {
+  if (strm115Busy || !requireStrm115Saved()) return;
   const button = elements.strm115EmbyRefreshBtn;
   if (button) { button.disabled = true; button.textContent = "提交中..."; }
   try {
@@ -9882,6 +9990,7 @@ async function loadDrive115ConfigFromServer(options = {}) {
 }
 
 async function saveDrive115Config() {
+  if (elements.drive115SaveBtn?.disabled) return;
   const nextConfig = readDrive115ConfigFromInputs();
   if (elements.drive115SaveBtn) {
     elements.drive115SaveBtn.disabled = true;
@@ -10943,6 +11052,7 @@ async function loadHDHiveConfigFromServer(options = {}) {
 }
 
 async function saveHDHiveConfig() {
+  if (elements.hdhiveSaveBtn?.disabled) return;
   const payload = {
     enabled: Boolean(elements.hdhiveEnabled?.checked),
     authMode: String(elements.hdhiveAuthMode?.value || "broker"),
@@ -11118,32 +11228,7 @@ async function transferHDHiveResource(slug) {
 }
 
 async function testAiConfig() {
-  if (!elements.aiTestBtn || elements.aiTestBtn.disabled) {
-    return;
-  }
-  const config = readAiConfigFromInputs();
-  const original = elements.aiTestBtn.textContent || "测试连接";
-  elements.aiTestBtn.disabled = true;
-  elements.aiTestBtn.textContent = "测试中";
-  if (elements.aiFeedback) {
-    elements.aiFeedback.textContent = "正在测试 AI 连接...";
-  }
-  try {
-    const result = await inviteApiFetch("/api/ai/test", {
-      method: "POST",
-      body: JSON.stringify({ aiConfig: config })
-    });
-    updateAiFeedbackFromInputs({ message: result?.message ? `${result.message}，请点击保存让机器人生效。` : "连接测试成功，请点击保存让机器人生效。" });
-    showToast("AI 连接测试成功", 1200);
-  } catch (error) {
-    if (elements.aiFeedback) {
-      elements.aiFeedback.textContent = `AI 连接测试失败：${error.message || "未知错误"}`;
-    }
-    showToast("AI 连接测试失败", 1200);
-  } finally {
-    elements.aiTestBtn.disabled = false;
-    elements.aiTestBtn.textContent = original;
-  }
+  return window.AISettings?.test("ai");
 }
 
 function normalizeBotWebhookProcessed(raw) {
@@ -12159,6 +12244,13 @@ function renderNotificationChannelAddMenu(config) {
 }
 
 function renderNotificationChannelCards(config) {
+  const count = document.getElementById("notification-channel-count");
+  const platformState = document.getElementById("notification-platform-state");
+  if (count) count.textContent = String(getConfiguredNotificationChannels(config).length);
+  if (platformState) {
+    platformState.textContent = config.enabled ? "通知平台已启用" : "通知平台已暂停";
+    platformState.classList.toggle("is-enabled", Boolean(config.enabled));
+  }
   const visibleChannels = getVisibleNotificationChannelCards(config);
   const configuredChannels = getConfiguredNotificationChannels(config);
   if (elements.notifyChannelCardList) {
@@ -12173,7 +12265,9 @@ function renderNotificationChannelCards(config) {
             <button class="notify-channel-card-main" type="button" data-notify-channel-open="${escapeHtml(channel)}">
               <span class="bot-channel-icon ${escapeHtml(meta.iconClass)}" aria-hidden="true"></span>
               <span class="notify-channel-card-copy">
-                <strong><span class="notify-channel-card-status ${enabled ? "is-online" : configured ? "is-idle" : "is-pending"}" aria-hidden="true"></span>${escapeHtml(meta.label)}</strong>
+                <strong><span class="notify-channel-card-status ${configured && enabled ? "is-online" : configured ? "is-idle" : "is-pending"}" aria-hidden="true"></span>${escapeHtml(meta.label)}</strong>
+                <small>${escapeHtml(meta.description)}</small>
+                <span class="notification-channel-meta"><span>${escapeHtml(getNotificationChannelStatusText(channel, config))}</span><span>配置渠道 ↗</span></span>
               </span>
             </button>
             <button class="notify-channel-card-remove" type="button" aria-label="移除 ${escapeHtml(meta.label)}" data-notify-channel-remove="${escapeHtml(channel)}">×</button>
@@ -12206,7 +12300,7 @@ function renderNotificationConfiguredSections(config) {
     node.hidden = channel !== activeChannel || !configuredChannels.includes(channel);
   });
   const routeGrid = document.querySelector("#view-bot-assistant .notify-matrix-grid");
-  const templateGrid = document.querySelector("#view-bot-assistant .notify-template-center-grid");
+  const templateGrid = document.querySelector("#view-bot-assistant .notify-template-workspace");
   if (elements.notifyRoutesEmpty) {
     elements.notifyRoutesEmpty.hidden = configuredChannels.length > 0;
   }
@@ -12310,9 +12404,7 @@ function renderNotificationChannelModal(config) {
     elements.notifyChannelPlatformSummary.textContent =
       `平台${platformEnabled ? "已启用" : "未启用"} · ${webhookWarning}`;
   }
-  if (elements.notifyChannelModalTest) {
-    elements.notifyChannelModalTest.disabled = !channel || !isNotificationChannelConfigured(channel, config);
-  }
+  renderNotificationTestState();
   const activeSection = ["channel", "platform", "playback"].includes(appState.notificationModalSection)
     ? appState.notificationModalSection
     : "channel";
@@ -12354,6 +12446,7 @@ function openNotificationChannelModal(channel) {
 }
 
 function closeNotificationChannelModal() {
+  if (appState.notificationSaving) return;
   const currentChannel = appState.notificationChannelModalChannel;
   appState.notificationChannelModalChannel = "";
   appState.notificationChannelMenuOpen = false;
@@ -12559,7 +12652,7 @@ async function loadBotConfigFromServer(options = {}) {
   }
 }
 
-async function pushBotConfigToServer(nextConfig) {
+async function pushBotConfigToServer(nextConfig, options = {}) {
   const payloadConfig = normalizeNotificationConfig(nextConfig, appState.botConfig);
   const managed = appState?.envControlledFields?.notificationConfig || [];
   if (managed.includes("channels.telegram.botToken")) {
@@ -12570,7 +12663,8 @@ async function pushBotConfigToServer(nextConfig) {
   }
   const result = await inviteApiFetch("/api/notifications/config", {
     method: "POST",
-    body: JSON.stringify({ notificationConfig: payloadConfig })
+    body: JSON.stringify({ notificationConfig: payloadConfig }),
+    signal: options.signal
   });
   appState.notificationConfig = normalizeNotificationConfig(result?.notificationConfig || payloadConfig, result?.botConfig || appState.botConfig);
   if (result?.botConfig) {
@@ -12601,46 +12695,48 @@ function setBotActionSuccessState(button) {
 }
 
 async function saveBotConfig(options = {}) {
-  const {
-    button = null,
-    successText = "配置已保存",
-    feedbackText = "保存成功",
-    eventTitle = "通知配置已保存",
-    eventDetail = "通知平台配置、事件路由与模板已更新。"
-  } = options;
+  if (appState.notificationSaving || appState.notificationTestState?.status === "pending") return false;
+  const { button = null, successText = "配置已保存", feedbackText = "保存成功", eventTitle = "通知配置已保存", eventDetail = "通知平台配置、事件路由与模板已更新。" } = options;
   const nextConfig = readBotConfigFromInputs();
+  const original = button?.textContent;
+  appState.notificationSaving = true;
+  if (button) { button.disabled = true; button.textContent = "保存中…"; }
+  renderNotificationTestState();
+  const feedback = document.getElementById("notify-channel-test-feedback");
+  if (feedback && appState.notificationChannelModalChannel) { feedback.textContent = "正在保存配置…"; feedback.dataset.status = "pending"; }
+  let succeeded = false;
   try {
     await pushBotConfigToServer(nextConfig);
+    succeeded = true;
+    if (elements.botFeedback) { elements.botFeedback.textContent = feedbackText; elements.botFeedback.classList.add("feedback-success"); }
+    showToast(successText, 1000);
+    addSyncEvent(eventTitle, eventDetail, "success");
+    return true;
   } catch (error) {
-    if (elements.botFeedback) {
-      elements.botFeedback.textContent = `保存失败：${error.message || "未知错误"}`;
-      elements.botFeedback.classList.remove("feedback-success");
-    }
-    showToast("通知配置保存失败", 1200);
-    addSyncEvent("通知配置保存失败", error.message || "未知错误", "danger");
-    return;
+    const message = `保存未完成：${error.message || "未知错误"}。当前填写内容已保留。`;
+    if (elements.botFeedback) { elements.botFeedback.textContent = message; elements.botFeedback.classList.remove("feedback-success"); }
+    if (feedback && appState.notificationChannelModalChannel) { feedback.textContent = message; feedback.dataset.status = "error"; }
+    addSyncEvent("通知配置保存未完成", error.message || "未知错误", "danger");
+    return false;
+  } finally {
+    appState.notificationSaving = false;
+    if (button) { button.disabled = false; button.textContent = original; }
+    if (elements.notifyChannelModalTest) elements.notifyChannelModalTest.disabled = !appState.notificationChannelModalChannel;
+    if (succeeded) setBotActionSuccessState(button);
   }
-
-  if (elements.botFeedback) {
-    elements.botFeedback.textContent = feedbackText;
-    elements.botFeedback.classList.add("feedback-success");
-  }
-  setBotActionSuccessState(button);
-  showToast(successText, 1000);
-  addSyncEvent(eventTitle, eventDetail, "success");
 }
 
 async function saveNotificationChannel(channel) {
   const label = getNotificationChannelLabel(channel);
   const button = elements.notifyChannelModalSave;
-  await saveBotConfig({
+  const saved = await saveBotConfig({
     button,
     successText: `${label} 配置已保存`,
     feedbackText: `${label} 通道配置已保存`,
     eventTitle: `${label} 配置已保存`,
     eventDetail: `${label} 通道凭证、路由与模板改动已同步。`
   });
-  if (isNotificationChannelConfigured(channel, appState.notificationConfig)) {
+  if (saved && isNotificationChannelConfigured(channel, appState.notificationConfig)) {
     if (appState.notificationChannelDraftChannel === channel) {
       appState.notificationChannelDraftChannel = "";
     }
@@ -12681,33 +12777,73 @@ async function saveNotificationTemplate(channel, eventKey, button) {
   });
 }
 
-async function sendBotTest(channel) {
-  const nextConfig = readBotConfigFromInputs();
-  appState.notificationConfig = normalizeNotificationConfig(nextConfig, appState.botConfig);
-  persistLocalState();
-  renderBotAssistant();
+function renderNotificationTestState() {
+  const state = appState.notificationTestState;
+  const channel = appState.notificationChannelModalChannel;
+  const busy = state?.status === "pending" || Boolean(appState.notificationSaving);
+  const current = state?.channel === channel ? state : null;
+  const feedback = document.getElementById("notify-channel-test-feedback");
+  if (elements.notifyChannelModalTest) {
+    elements.notifyChannelModalTest.disabled = !channel || busy;
+    elements.notifyChannelModalTest.textContent = state?.status === "pending" ? "正在发送…" : "测试通知";
+    elements.notifyChannelModalTest.setAttribute("aria-busy", String(busy));
+  }
+  if (elements.notifyChannelModalSave) elements.notifyChannelModalSave.disabled = busy;
+  if (feedback) {
+    feedback.textContent = current?.message || "测试前会保存当前通知配置，再发送一条测试消息。";
+    feedback.dataset.status = current?.status || "idle";
+  }
+}
 
+async function sendBotTest(channel) {
+  if (appState.notificationSaving || appState.notificationTestState?.status === "pending") return;
+  if (!["telegram", "wecom"].includes(channel)) return;
+  const label = getNotificationChannelLabel(channel);
+  const nextConfig = readBotConfigFromInputs();
+  const setStatus = (status, message) => {
+    appState.notificationTestState = { channel, status, message };
+    renderNotificationTestState();
+  };
+  if (!isNotificationChannelConfigured(channel, nextConfig)) {
+    setStatus("error", channel === "telegram"
+      ? "请先填写 Bot Token 和 Chat ID，再测试通知。"
+      : "请先填写企业 ID、应用 ID 和应用 Secret，再测试通知。");
+    return;
+  }
+  setStatus("pending", `正在保存当前配置并向 ${label} 发送测试消息，请稍候…`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  let phase = "save";
   try {
-    await pushBotConfigToServer(nextConfig);
+    await pushBotConfigToServer(nextConfig, { signal: controller.signal });
+    phase = "send";
     const result = await inviteApiFetch("/api/notifications/test", {
       method: "POST",
-      body: JSON.stringify({ channel })
+      body: JSON.stringify({ channel }),
+      signal: controller.signal
     });
-    const label = getNotificationChannelLabel(channel);
+    if (result?.ok === false) throw new Error(result.error || result.detail || "服务端未能发送测试消息");
+    const message = result?.detail || `${label} 测试消息已发送，请在对应应用中查看。`;
+    setStatus("success", message);
     if (elements.botFeedback) {
-      elements.botFeedback.textContent = result?.detail || `${label} 测试消息已发送。`;
+      elements.botFeedback.textContent = message;
       elements.botFeedback.classList.add("feedback-success");
     }
-    showToast(`✅ 测试消息已成功发送至 ${label}！`, 1000);
-    addSyncEvent(`${label} 测试发送`, result?.detail || "已发送真实测试消息。", "success");
+    addSyncEvent(`${label} 测试发送`, message, "success");
   } catch (error) {
-    const label = getNotificationChannelLabel(channel);
+    const timedOut = controller.signal.aborted;
+    const message = timedOut
+      ? (phase === "save" ? "保存配置请求超时，尚未发送测试通知。请检查网络并重新读取配置。" : "等待发送结果超时，暂时无法确认是否送达。请先检查收件端，再决定是否重试。")
+      : `${phase === "save" ? "保存配置失败，未发送测试通知" : `${label} 测试发送失败`}：${error.message || "未知错误"}`;
+    setStatus("error", message);
     if (elements.botFeedback) {
-      elements.botFeedback.textContent = `${label} 测试发送失败：${error.message || "未知错误"}`;
+      elements.botFeedback.textContent = message;
       elements.botFeedback.classList.remove("feedback-success");
     }
-    showToast("通知测试发送失败", 1400);
-    addSyncEvent(`${label} 测试发送失败`, error.message || "未知错误", "danger");
+    addSyncEvent(`${label} 测试未完成`, message, "danger");
+  } finally {
+    clearTimeout(timer);
+    renderNotificationTestState();
   }
 }
 
@@ -13016,8 +13152,12 @@ function switchView(view) {
     return;
   }
 
-  if (!isConfigView(targetView)) {
+  if (!isConfigView(targetView) || targetView !== appState.activeView) {
     resetSettingsSaveFeedback();
+  }
+  if (targetView === "ai-config" && appState.aiSaving && elements.settingsSaveBtn) {
+    elements.settingsSaveBtn.disabled = true;
+    elements.settingsSaveBtn.textContent = "保存中…";
   }
   if (targetView !== "user-center") {
     closeUserCenterInviteModal();
@@ -14726,8 +14866,10 @@ function GlobalSearchModal() {
     modal.innerHTML = `
       <div class="global-search-panel" role="dialog" aria-modal="true" aria-label="全局搜索">
         <div class="global-search-input-row">
-          <span class="global-search-input-icon">⌕</span>
-          <input id="global-search-input" type="search" placeholder="搜索功能、影视、容器、用户、任务…" aria-label="搜索全站" autocomplete="off">
+          <div class="global-search-field">
+            <span class="global-search-input-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5" stroke-linecap="round"/></svg></span>
+            <input id="global-search-input" type="search" placeholder="搜索功能、影视、容器、用户、任务…" aria-label="搜索全站" autocomplete="off">
+          </div>
           <button class="global-search-esc" type="button" aria-label="关闭全局搜索">ESC</button>
         </div>
         <div class="gs-categories" aria-label="搜索分类">${Object.entries(categories).map(([id,name])=>`<button type="button" data-gs-category="${id}">${name}</button>`).join("")}</div><div class="global-search-results" role="listbox" aria-label="搜索结果"></div><div class="gs-status" role="status"></div><footer class="gs-footer">↑ ↓ 选择　Enter 打开　Esc 关闭</footer>
@@ -15423,6 +15565,11 @@ function initEvents() {
   });
   elements.drive115ParseBtn?.addEventListener("click", parseDrive115Link);
   elements.drive115TransferBtn?.addEventListener("click", transferDrive115Link);
+  document.querySelectorAll('#view-strm-115 .strm115-console input:not([readonly]), #view-strm-115 .strm115-console select').forEach(node => {
+    node.addEventListener('input', updateStrm115DraftState);
+    node.addEventListener('change', updateStrm115DraftState);
+  });
+  document.getElementById('strm115-entry-check')?.addEventListener('click', checkStrm115Entry);
   document.getElementById("strm115-link-format")?.addEventListener("change", renderStrm115LinkExample);
   elements.strm115PublicBaseUrl?.addEventListener("input", renderStrm115LinkExample);
   document.getElementById("strm115-playback-test")?.addEventListener("click", testStrm115Playback);
@@ -15430,7 +15577,9 @@ function initEvents() {
     try { const data = await inviteApiFetch("/api/drive115/strm/config"); renderStrm115Samples(data.samples); } catch (e) { document.getElementById("strm115-test-result").textContent = `读取失败：${e.message}`; }
   });
   document.getElementById("strm115-rewrite-links-btn")?.addEventListener("click", rewriteStrm115Links);
+  document.getElementById("strm115-load-retry")?.addEventListener("click", () => loadStrm115Config());
   elements.strm115SaveBtn?.addEventListener("click", saveStrm115Config);
+  document.getElementById("strm115-floating-save-btn")?.addEventListener("click", saveStrm115Config);
   elements.strm115PreviewBtn?.addEventListener("click", () => runStrm115Sync("quick_verify"));
   elements.strm115SyncBtn?.addEventListener("click", () => runStrm115Sync(elements.strm115SyncMode?.value || "safe_incremental"));
   elements.strm115FullSyncBtn?.addEventListener("click", () => runStrm115Sync("full"));
@@ -15647,6 +15796,17 @@ function initEvents() {
   elements.qualityRescanBtn?.addEventListener("click", runQualityRescan);
   elements.inviteForm?.addEventListener("submit", createInvite);
   elements.renewalForm?.addEventListener("submit", saveRenewal);
+  document.querySelectorAll("[data-notify-workspace]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const selected = button.dataset.notifyWorkspace;
+      document.querySelectorAll("[data-notify-workspace]").forEach((tab) => {
+        tab.setAttribute("aria-pressed", String(tab.dataset.notifyWorkspace === selected));
+      });
+      document.querySelectorAll("[data-notify-workspace-panel]").forEach((panel) => {
+        panel.hidden = panel.dataset.notifyWorkspacePanel !== selected;
+      });
+    });
+  });
   elements.notifyRoutesSave?.addEventListener("click", saveNotificationRoutesCard);
   elements.notifyTemplatesSave?.addEventListener("click", saveNotificationTemplateCenter);
   elements.notifyChannelAddToggle?.addEventListener("click", (event) => {
@@ -16002,10 +16162,13 @@ async function startPostAuthBootstrap() {
       setTimeout(() => {
         refreshInviteSyncStatus({ silent: true });
         loadBotConfigFromServer({ silent: true });
-        loadAiConfigFromServer({ silent: true });
-        loadMoviePilotConfigFromServer({ silent: true });
+        if (appState.activeView !== "ai-config") {
+          loadAiConfigFromServer({ silent: true });
+          loadMoviePilotConfigFromServer({ silent: true });
+        }
         loadCoverStudioConfigFromServer({ silent: true });
         loadDrive115ConfigFromServer({ silent: true });
+        if (appState.activeView === "strm-115") loadStrm115Config({ silent: true });
         loadHDHiveConfigFromServer({ silent: true });
         refreshBotWebhookInfo({ silent: true });
         ensureBotWebhookStatusPolling();
@@ -17968,14 +18131,96 @@ async function startPostAuthBootstrap() {
     }
     const key = text.toLowerCase();
     const map = {
+      "application": "应用维护",
+      "maintenance": "系统清理",
       "downloads & conversions": "下载与转码",
       "playback reporting": "播放统计",
+      "library": "媒体库",
+      "subtitles": "字幕处理",
+      "live tv": "直播电视",
+      "internet channels": "网络频道",
+      "sync": "同步通知",
+      "database": "数据库维护",
       "danmu": "弹幕任务",
+      "神医助手 💎 pro": "神医助手",
       "神医助手": "神医助手",
       "系统任务": "系统任务"
     };
-    return map[key] || text;
+    return map[key] || (/[a-z]/i.test(text) ? "其他任务" : text);
   }
+
+  const taskNameTranslations = {
+    "build douban cache": "构建豆瓣缓存",
+    "cache file cleanup": "清理缓存文件",
+    "check for application updates": "检查应用更新",
+    "check for plugin updates": "检查插件更新",
+    "convert media": "转换媒体格式",
+    "create playlists": "创建热门播放列表",
+    "delete persons": "清理人物数据",
+    "detect episode intros": "检测剧集片头片尾",
+    "download ocr data": "下载字幕识别数据",
+    "download subtitles": "下载缺失字幕",
+    "emby server backup": "备份媒体服务器",
+    "extract intro fingerprint": "提取片头指纹",
+    "extract mediainfo": "提取媒体信息",
+    "extract video thumbnail": "提取视频缩略图",
+    "hardware detection": "检测硬件加速设备",
+    "log file cleanup": "清理旧日志",
+    "merge multi versions": "合并多版本",
+    "new media notification": "发送新媒体报告",
+    "persist mediainfo": "导出媒体信息",
+    "refresh chinese actor": "刷新中文演员信息",
+    "refresh custom intros": "刷新自定义片头",
+    "refresh emby connect data": "刷新媒体服务器连接数据",
+    "refresh guide": "刷新电视节目指南",
+    "refresh internet channels": "刷新网络频道",
+    "refresh metadata": "刷新元数据",
+    "refresh users": "刷新用户信息",
+    "restart server": "重启媒体服务器",
+    "rotate log file": "切换日志文件",
+    "run backup": "备份播放统计数据",
+    "scan external tracks": "扫描外挂字幕和音轨",
+    "scan media library": "扫描媒体库",
+    "scan metadata folder": "扫描元数据目录",
+    "send download notifications": "发送下载通知",
+    "transfer media": "转移已转换媒体",
+    "trim db": "清理播放统计历史",
+    "update plugin": "更新神医助手插件",
+    "user activity notification": "发送用户活动报告",
+    "vacuum database": "整理数据库",
+    "video preview thumbnail extraction": "提取视频预览缩略图"
+  };
+
+  const taskDescriptionTranslations = {
+    "build douban cache": "构建豆瓣元数据缓存，辅助加快刮削。",
+    "cache file cleanup": "删除系统不再需要的缓存文件。",
+    "check for application updates": "检查、下载并安装媒体服务器更新。",
+    "check for plugin updates": "检查、下载并安装设置为自动更新的插件。",
+    "convert media": "执行已创建的媒体转换任务，并转换需要兼容格式的下载内容。",
+    "create playlists": "根据用户播放活动，为热门内容创建播放列表。",
+    "detect episode intros": "检测已启用片头识别的剧集片头与片尾时间。",
+    "download ocr data": "下载字幕转换所需的文字识别模型数据。",
+    "download subtitles": "媒体库启用自动下载字幕时，联网搜索缺失的字幕。",
+    "emby server backup": "按计划备份媒体服务器数据。",
+    "hardware detection": "检测可用的硬件加速设备。",
+    "log file cleanup": "删除超过三天的旧日志文件。",
+    "new media notification": "发送新增媒体的统计报告通知。",
+    "refresh custom intros": "刷新自定义片头文件。",
+    "refresh emby connect data": "刷新媒体服务器的远程连接数据。",
+    "refresh guide": "从直播电视服务下载频道节目指南。",
+    "refresh internet channels": "刷新网络频道信息。",
+    "refresh users": "刷新用户资料。",
+    "rotate log file": "切换到新的日志文件，避免单个日志文件过大。",
+    "run backup": "备份播放统计报告数据。",
+    "scan media library": "扫描媒体库中的新增文件和已有文件的变更。",
+    "scan metadata folder": "扫描服务器内部元数据目录，发现手动修改的内容。",
+    "send download notifications": "发送下载任务通知。",
+    "transfer media": "将完成转换的媒体转移到最终目录。",
+    "trim db": "清理旧的播放统计记录。",
+    "user activity notification": "发送用户活动统计报告通知。",
+    "vacuum database": "在媒体服务器下次启动时整理数据库。",
+    "video preview thumbnail extraction": "为视频生成预览缩略图。"
+  };
 
   function localizeTaskName(rawName) {
     const text = String(rawName || "").trim();
@@ -17983,28 +18228,18 @@ async function startPostAuthBootstrap() {
       return "未命名任务";
     }
     const key = text.toLowerCase();
-    const map = {
-      "scan media library": "扫描媒体库",
+    const legacyNames = {
       "refresh people": "刷新人物数据",
       "clean cache directory": "清理缓存目录",
       "clean transcode directory": "清理转码目录",
       "chapter image extraction": "章节图提取",
       "extract chapter images": "提取章节图片",
-      "refresh guide": "刷新节目指南",
       "recording post processing": "录制后处理",
       "merge versions": "合并多版本",
-      "merge multi versions": "合并多版本",
       "delete trashes": "清理回收站",
-      "delete persons": "清理人物数据",
       "download missing subtitles": "下载缺失字幕",
       "find missing subtitles": "查找缺失字幕",
-      "refresh metadata": "刷新元数据",
-      "refresh chinese actor": "刷新中文演员信息",
       "refresh episode": "刷新剧集信息",
-      "extract intro fingerprint": "提取片头指纹",
-      "extract mediainfo": "提取媒体信息",
-      "extract video thumbnail": "提取视频缩略图",
-      "build douban cache": "构建豆瓣缓存",
       "refresh chinese actor info": "刷新中文演员信息",
       "refresh episodes": "刷新剧集信息",
       "update subtitle files": "更新字幕文件",
@@ -18012,11 +18247,18 @@ async function startPostAuthBootstrap() {
       "update danmu files": "更新弹幕文件",
       "scan danmu in library": "扫描媒体库匹配弹幕"
     };
-    return map[key] || text;
+    return taskNameTranslations[key] || legacyNames[key] || text;
   }
 
-  function localizeTaskDescription(rawDescription, localizedName) {
+  function localizeTaskDescription(rawDescription, rawName, localizedName) {
     const text = String(rawDescription || "").trim();
+    if (/[\u3400-\u9fff]/.test(text)) {
+      return text.replace(/\bJSON\b/gi, "结构化数据");
+    }
+    const translated = taskDescriptionTranslations[String(rawName || "").trim().toLowerCase()];
+    if (translated) {
+      return translated;
+    }
     if (!text) {
       const fallbackByName = {
         "扫描媒体库": "扫描媒体库中的新增与变更内容，并更新到数据库。",
@@ -18029,44 +18271,7 @@ async function startPostAuthBootstrap() {
       return fallbackByName[localizedName] || "执行后台计划任务并更新系统状态。";
     }
 
-    const exactMap = {
-      "Build Douban cache, assists with scraping acceleration.": "构建豆瓣元数据缓存，用于辅助刮削加速。",
-      "Extract media info and keyframes from video files.": "提取视频与音频媒体信息，并生成关键帧预览。",
-      "Extract preview thumbnails and chapter images.": "提取视频预览缩略图与章节图。",
-      "Merge duplicate versions automatically after scan.": "按偏好自动合并库内重复多版本资源，扫描后自动执行。"
-    };
-    if (exactMap[text]) {
-      return exactMap[text];
-    }
-
-    const replacements = [
-      [/scan/gi, "扫描"],
-      [/library/gi, "媒体库"],
-      [/metadata/gi, "元数据"],
-      [/subtitle|subtitles/gi, "字幕"],
-      [/danmu/gi, "弹幕"],
-      [/refresh/gi, "刷新"],
-      [/extract/gi, "提取"],
-      [/cache/gi, "缓存"],
-      [/thumbnail|thumbnails/gi, "缩略图"],
-      [/fingerprint/gi, "指纹"],
-      [/chapter/gi, "章节"],
-      [/video/gi, "视频"],
-      [/audio/gi, "音频"],
-      [/persons|people/gi, "人物"],
-      [/delete/gi, "清理"],
-      [/merge/gi, "合并"],
-      [/versions/gi, "多版本"],
-      [/playback/gi, "播放"],
-      [/reporting/gi, "统计"],
-      [/task/gi, "任务"]
-    ];
-
-    let localized = text;
-    replacements.forEach(([pattern, target]) => {
-      localized = localized.replace(pattern, target);
-    });
-    return localized;
+    return /[a-z]/i.test(text) ? "此计划任务由媒体服务器或插件提供，执行后可查看任务状态。" : text;
   }
 
   function formatTaskDate(value) {
@@ -18150,7 +18355,7 @@ async function startPostAuthBootstrap() {
     const rawCategory = inferTaskCategory(originName, raw?.Category || raw?.category);
     const category = localizeTaskCategory(rawCategory);
     const name = localizeTaskName(originName);
-    const description = localizeTaskDescription(String(raw?.Description || raw?.description || "").trim(), name);
+    const description = localizeTaskDescription(String(raw?.Description || raw?.description || "").trim(), originName, name);
     const status = mapTaskStatus(raw);
     const lastRunAt =
       raw?.LastExecutionResult?.EndTimeUtc ||
@@ -18467,1593 +18672,4 @@ async function startPostAuthBootstrap() {
   init();
 })();
 
-/**
- * Add-on: Annual Ranking module for Content Ranking view
- * - Additive-only mount, keeps existing table/ranking module untouched
- * - Reuses existing embyFetch/auth/config pipeline
- */
-(function mountAnnualRankingAddon() {
-  if (typeof document === "undefined") {
-    return;
-  }
-
-  const POLL_INTERVAL_MS = 60000;
-  const MAX_RANKING_ITEMS = 50;
-  const ANNUAL_RANKING_CACHE_KEY = "vistamirrorAnnualRankingCacheV4";
-  const ANNUAL_RANKING_CACHE_TTL_KEY = "vistamirrorAnnualRankingCacheTtlMs";
-  const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000;
-  const MAX_STALE_CACHE_MS = 24 * 60 * 60 * 1000;
-
-  const state = {
-    mounted: false,
-    loading: false,
-    refreshPromise: null,
-    coverRefreshPromise: null,
-    error: "",
-    lastUpdatedAt: "",
-    cacheHydrated: false,
-    cacheExpired: false,
-    cacheLoadedAt: 0,
-    viewCount: 0,
-    rawLogCount: 0,
-    matchedEventCount: 0,
-    source: "none",
-    events: [],
-    scopeOptions: [{ value: "all", label: "全服" }],
-    annualCoverCache: {},
-    annualItemDetailCache: {},
-    annualMediaIdentityCache: {},
-    items: [],
-    filteredItems: [],
-    category: "global",
-    sortBy: "playCount",
-    scope: "all",
-    activeView: "",
-    timerId: null,
-    preloadedImages: new Set()
-  };
-
-  const refs = {
-    root: null,
-    controls: null,
-    top3Host: null,
-    listHost: null,
-    status: null
-  };
-
-  function escapeAnnualHtml(value) {
-    return String(value || "")
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#39;");
-  }
-
-  function getCurrentView() {
-    return String(elements.mainContent?.dataset?.activeView || appState.activeView || "").trim();
-  }
-
-  function isConnected() {
-    return Boolean(appState?.config?.serverUrl && appState?.config?.apiKey);
-  }
-
-  function getAnnualCacheTtlMs() {
-    try {
-      const raw = Number(window.localStorage?.getItem(ANNUAL_RANKING_CACHE_TTL_KEY) || "");
-      if (Number.isFinite(raw) && raw >= 60000) {
-        return Math.min(raw, 30 * 60 * 1000);
-      }
-    } catch {
-      // ignore unavailable storage
-    }
-    return DEFAULT_CACHE_TTL_MS;
-  }
-
-  function getAnnualCacheConfigKey() {
-    return String(appState?.config?.serverUrl || "").trim().replace(/\/$/, "").toLowerCase();
-  }
-
-  function cloneAnnualRankingItem(item) {
-    return {
-      id: String(item?.id || ""),
-      coverCacheKey: String(item?.coverCacheKey || ""),
-      itemId: String(item?.itemId || ""),
-      name: String(item?.name || item?.title || ""),
-      title: String(item?.title || ""),
-      type: String(item?.type || "other"),
-      year: item?.year ?? null,
-      overview: String(item?.overview || ""),
-      imageTag: String(item?.imageTag || ""),
-      imageUrl: String(item?.imageUrl || ""),
-      playCount: Math.max(0, Number(item?.playCount) || 0),
-      duration: Math.max(0, Number(item?.duration ?? item?.totalDurationMinutes) || 0),
-      totalDurationMinutes: Math.max(0, Number(item?.totalDurationMinutes ?? item?.duration) || 0),
-      lastPlayed: String(item?.lastPlayed || ""),
-      posterUrl: String(item?.posterUrl || item?.imageUrl || ""),
-      coverSearchTitles: Array.isArray(item?.coverSearchTitles) ? item.coverSearchTitles.filter(Boolean) : [],
-      coverResolveSource: String(item?.coverResolveSource || "cache"),
-      coverCandidateCount: Math.max(0, Number(item?.coverCandidateCount) || 0),
-      coverCandidatesTop: Array.isArray(item?.coverCandidatesTop) ? item.coverCandidatesTop.filter(Boolean) : [],
-      coverCandidatesList: Array.isArray(item?.coverCandidatesList) ? item.coverCandidatesList.filter(Boolean) : []
-    };
-  }
-
-  function cloneAnnualEvent(event) {
-    return {
-      title: String(event?.title || ""),
-      userName: String(event?.userName || ""),
-      itemId: String(event?.itemId || ""),
-      playedAt: String(event?.playedAt || ""),
-      durationMin: Math.max(0, Number(event?.durationMin) || 0),
-      type: String(event?.type || "other"),
-      posterUrl: String(event?.posterUrl || ""),
-      aggregateKey: String(event?.aggregateKey || ""),
-      aggregateId: String(event?.aggregateId || ""),
-      aggregateType: String(event?.aggregateType || ""),
-      aggregateKind: String(event?.aggregateKind || ""),
-      aggregateTitle: String(event?.aggregateTitle || ""),
-      coverCacheKey: String(event?.coverCacheKey || ""),
-      coverItemId: String(event?.coverItemId || ""),
-      coverSearchTitles: Array.isArray(event?.coverSearchTitles) ? event.coverSearchTitles.filter(Boolean) : []
-    };
-  }
-
-  function cloneAnnualCoverCache(cache) {
-    const out = {};
-    Object.entries(cache || {}).forEach(([key, value]) => {
-      if (!key || !hasAnnualCoverCandidates(value)) {
-        return;
-      }
-      out[key] = {
-        top: Array.isArray(value?.top) ? value.top.filter(Boolean) : [],
-        list: Array.isArray(value?.list) ? value.list.filter(Boolean) : [],
-        source: String(value?.source || "cache"),
-        candidateCount: Math.max(0, Number(value?.candidateCount) || 0)
-      };
-    });
-    return out;
-  }
-
-  function restoreAnnualRankingCache() {
-    try {
-      const raw = window.localStorage?.getItem(ANNUAL_RANKING_CACHE_KEY);
-      if (!raw) {
-        return false;
-      }
-      const payload = JSON.parse(raw);
-      if (!payload || payload.version !== 4 || payload.configKey !== getAnnualCacheConfigKey()) {
-        return false;
-      }
-      const cachedAt = Number(payload.cachedAt || 0);
-      const age = Date.now() - cachedAt;
-      if (!Number.isFinite(age) || age < 0 || age > MAX_STALE_CACHE_MS) {
-        return false;
-      }
-
-      state.source = String(payload.source || "cache");
-      state.lastUpdatedAt = String(payload.lastUpdatedAt || new Date(cachedAt).toISOString());
-      state.rawLogCount = Math.max(0, Number(payload.rawLogCount) || 0);
-      state.matchedEventCount = Math.max(0, Number(payload.matchedEventCount) || 0);
-      state.viewCount = Math.max(0, Number(payload.viewCount) || 0);
-      state.category = String(payload.category || state.category || "global");
-      state.sortBy = String(payload.sortBy || state.sortBy || "playCount");
-      state.scope = String(payload.scope || state.scope || "all");
-      state.scopeOptions = Array.isArray(payload.scopeOptions) && payload.scopeOptions.length ? payload.scopeOptions : [{ value: "all", label: "全服" }];
-      state.events = Array.isArray(payload.events) ? payload.events.map(cloneAnnualEvent) : [];
-      state.items = Array.isArray(payload.items) ? payload.items.map(cloneAnnualRankingItem) : [];
-      state.annualCoverCache = cloneAnnualCoverCache(payload.annualCoverCache || {});
-      applyCoverCandidatesToItems(state.items);
-      applyFilterAndSort();
-      state.cacheHydrated = state.filteredItems.length > 0;
-      state.cacheLoadedAt = cachedAt;
-      state.cacheExpired = age > getAnnualCacheTtlMs();
-      return state.cacheHydrated;
-    } catch {
-      return false;
-    }
-  }
-
-  function persistAnnualRankingCache() {
-    if (!state.items.length) {
-      return;
-    }
-    try {
-      const payload = {
-        version: 4,
-        cachedAt: Date.now(),
-        cacheTtlMs: getAnnualCacheTtlMs(),
-        configKey: getAnnualCacheConfigKey(),
-        source: state.source,
-        lastUpdatedAt: state.lastUpdatedAt || new Date().toISOString(),
-        rawLogCount: state.rawLogCount,
-        matchedEventCount: state.matchedEventCount,
-        viewCount: state.viewCount,
-        category: state.category,
-        sortBy: state.sortBy,
-        scope: state.scope,
-        scopeOptions: state.scopeOptions || [{ value: "all", label: "全服" }],
-        events: (state.events || []).slice(0, 4000).map(cloneAnnualEvent),
-        items: (state.items || []).slice(0, MAX_RANKING_ITEMS).map(cloneAnnualRankingItem),
-        annualCoverCache: cloneAnnualCoverCache(state.annualCoverCache)
-      };
-      window.localStorage?.setItem(ANNUAL_RANKING_CACHE_KEY, JSON.stringify(payload));
-    } catch {
-      // Quota/storage errors should never block the ranking UI.
-    }
-  }
-
-  function formatMinutesLabel(minutes) {
-    const m = Math.max(0, Math.round(Number(minutes) || 0));
-    return `${m.toLocaleString("zh-CN")} 分钟`;
-  }
-
-  function formatPlayCountLabel(count) {
-    const n = Math.max(0, Math.round(Number(count) || 0));
-    return `${n.toLocaleString("zh-CN")} 次`;
-  }
-
-  function formatShortDateTime(value) {
-    if (!value) {
-      return "无记录";
-    }
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      return String(value);
-    }
-    const month = date.getMonth() + 1;
-    const day = date.getDate();
-    const hh = String(date.getHours()).padStart(2, "0");
-    const mm = String(date.getMinutes()).padStart(2, "0");
-    return `${month}/${day} ${hh}:${mm}`;
-  }
-
-  function buildAnnualImageUrl(itemId, imageType, imageTag = "", maxWidth = 420) {
-    if (!itemId || !appState?.config?.serverUrl || !appState?.config?.apiKey) {
-      return "";
-    }
-    const type = String(imageType || "").trim();
-    if (!type) {
-      return "";
-    }
-    const tag = String(imageTag || "").trim();
-    const width = Math.max(160, Number(maxWidth) || 420);
-    const tagQuery = tag ? `&tag=${encodeURIComponent(tag)}` : "";
-    return `${appState.config.serverUrl}/Items/${encodeURIComponent(itemId)}/Images/${type}?maxWidth=${width}&quality=90&api_key=${encodeURIComponent(
-      appState.config.apiKey
-    )}${tagQuery}`;
-  }
-
-  function dedupeStringList(rows) {
-    return Array.from(new Set((rows || []).filter(Boolean)));
-  }
-
-  function hasAnnualCoverCandidates(entry) {
-    if (!entry || typeof entry !== "object") {
-      return false;
-    }
-    const top = Array.isArray(entry.top) ? entry.top : [];
-    const list = Array.isArray(entry.list) ? entry.list : [];
-    return top.length > 0 || list.length > 0;
-  }
-
-  function purgeAnnualEmptyCoverCache() {
-    Object.keys(state.annualCoverCache || {}).forEach((key) => {
-      if (!hasAnnualCoverCandidates(state.annualCoverCache[key])) {
-        delete state.annualCoverCache[key];
-      }
-    });
-  }
-
-  async function getAnnualItemDetail(itemId) {
-    const id = String(itemId || "").trim();
-    if (!id) {
-      return null;
-    }
-    if (Object.prototype.hasOwnProperty.call(state.annualItemDetailCache, id)) {
-      return state.annualItemDetailCache[id];
-    }
-    try {
-      const detail = await embyFetch(
-        `/Items/${id}?Fields=Name,SeriesName,SeriesId,SeasonId,ParentId,PrimaryImageItemId,Type,RunTimeTicks,IndexNumber,ParentIndexNumber,ImageTags,BackdropImageTags`
-      );
-      state.annualItemDetailCache[id] = detail || null;
-      return state.annualItemDetailCache[id];
-    } catch {
-      state.annualItemDetailCache[id] = null;
-      return null;
-    }
-  }
-
-  async function buildAnnualCoverIdChain(itemId) {
-    const id = String(itemId || "").trim();
-    if (!id) {
-      return [];
-    }
-    const detail = await getAnnualItemDetail(id);
-    const type = String(detail?.Type || "").toLowerCase();
-    const primaryImageItemId = String(detail?.PrimaryImageItemId || "").trim();
-    if (type === "episode") {
-      const seasonId = String(detail?.SeasonId || detail?.ParentId || "").trim();
-      return dedupeStringList([detail?.SeriesId, primaryImageItemId, seasonId, detail?.ParentId, id]);
-    }
-    if (type === "season") {
-      return dedupeStringList([detail?.SeriesId, primaryImageItemId, detail?.ParentId, id]);
-    }
-    return dedupeStringList([primaryImageItemId, id, detail?.SeriesId, detail?.ParentId]);
-  }
-
-  async function buildAnnualCoverCandidatesFromSearch(titles, maxWidth) {
-    const titleList = dedupeStringList((titles || []).map((title) => String(title || "").trim()).filter(Boolean)).slice(0, 4);
-    if (!titleList.length) {
-      return [];
-    }
-
-    const matchedIds = [];
-    for (const title of titleList) {
-      try {
-        const result = await embyFetch(
-          `/Items?Recursive=true&SearchTerm=${escapeQueryValue(title)}&IncludeItemTypes=Season,Series,Movie,Episode&Fields=SeriesId,SeasonId,ParentId,Type,ImageTags,BackdropImageTags&Limit=12`
-        );
-        const items = Array.isArray(result?.Items) ? result.Items : [];
-        const best = selectBestCoverItem(items, title);
-        if (best?.Id) {
-          matchedIds.push(String(best.Id));
-        }
-      } catch {
-        // ignore title search failures, keep current fallback chain
-      }
-    }
-
-    const idChain = [];
-    for (const matchedId of dedupeStringList(matchedIds)) {
-      const chain = await buildAnnualCoverIdChain(matchedId);
-      idChain.push(...chain);
-    }
-
-    const finalIds = dedupeStringList(idChain);
-    if (!finalIds.length) {
-      return [];
-    }
-    return buildAnnualCoverCandidatesForWidth(finalIds, maxWidth);
-  }
-
-  function stripAnnualSeasonSuffix(title) {
-    return String(title || "")
-      .trim()
-      .replace(/\s*[-–—]\s*第\s*\d+\s*季\s*$/i, "")
-      .replace(/\s*[-–—]\s*season\s*\d+\s*$/i, "")
-      .replace(/\s*[-–—]\s*s\s*\d+\s*$/i, "")
-      .replace(/\s*第\s*\d+\s*季\s*$/i, "")
-      .trim();
-  }
-
-  async function buildAnnualCoverCandidatesForWidth(itemIds, maxWidth) {
-    const candidates = [];
-    for (const id of itemIds) {
-      const detail = await getAnnualItemDetail(id);
-      const imageTags = detail?.ImageTags && typeof detail.ImageTags === "object" ? detail.ImageTags : {};
-      candidates.push(
-        buildAnnualImageUrl(id, "Primary", imageTags.Primary || "", maxWidth),
-        buildAnnualImageUrl(id, "Primary", "", maxWidth)
-      );
-    }
-    return dedupeStringList(candidates);
-  }
-
-  async function resolveAnnualCoverCandidates(item) {
-    const itemId = String(item?.itemId || "").trim();
-    const coverKey = String(item?.coverCacheKey || item?.id || itemId).trim();
-    const searchTitles = Array.isArray(item?.coverSearchTitles) ? item.coverSearchTitles : [item?.title || ""];
-    const primaryTitle = searchTitles[0] || item?.title || "";
-    if (!coverKey && !itemId) {
-      return { top: [], list: [] };
-    }
-    const cacheKey = coverKey || itemId;
-    const existing = state.annualCoverCache[cacheKey];
-    if (existing && hasAnnualCoverCandidates(existing)) {
-      return state.annualCoverCache[cacheKey];
-    }
-    if (existing && !hasAnnualCoverCandidates(existing)) {
-      delete state.annualCoverCache[cacheKey];
-    }
-
-    const idChain = itemId ? await buildAnnualCoverIdChain(itemId) : [];
-    const [idTopCandidates, idListCandidates, searchTopCandidates, searchListCandidates] = await Promise.all([
-      idChain.length ? buildAnnualCoverCandidatesForWidth(idChain, 900) : Promise.resolve([]),
-      idChain.length ? buildAnnualCoverCandidatesForWidth(idChain, 420) : Promise.resolve([]),
-      buildAnnualCoverCandidatesFromSearch(searchTitles, 900),
-      buildAnnualCoverCandidatesFromSearch(searchTitles, 420)
-    ]);
-
-    const embyTop = dedupeStringList([...(searchTopCandidates || []), ...(idTopCandidates || [])]);
-    const embyList = dedupeStringList([...(searchListCandidates || []), ...(idListCandidates || [])]);
-    const merged = await resolvePosterCandidates({
-      title: primaryTitle,
-      type: item?.type || "other",
-      year: extractYearFromTitle(primaryTitle, 0),
-      seasonNo: extractSeasonNoFromTitle(primaryTitle, 0),
-      embyTopCandidates: embyTop,
-      embyListCandidates: embyList,
-      topSize: "w780",
-      listSize: "w500",
-      includeTmdbBackup: true
-    });
-    const top = dedupeStringList(merged.top || []);
-    const list = dedupeStringList(merged.list || []);
-    const source = merged.source || (embyTop.length || embyList.length ? "emby" : "fallback");
-    state.annualCoverCache[cacheKey] = {
-      top,
-      list,
-      source,
-      candidateCount: dedupeStringList([...(top || []), ...(list || [])]).length
-    };
-    return state.annualCoverCache[cacheKey];
-  }
-
-  function encodeCoverList(urls) {
-    return (urls || []).map((url) => encodeURIComponent(url)).join("|");
-  }
-
-  function getAnnualPosterFirstCandidates(item) {
-    return dedupeStringList([
-      item?.posterUrl || item?.imageUrl || "",
-      ...(item?.coverCandidatesList || []),
-      ...(item?.coverCandidatesTop || [])
-    ]);
-  }
-
-  function buildAnnualCoverImageHtml(item, className, coverType) {
-    const list = getAnnualPosterFirstCandidates(item);
-    const firstUrl = String(list[0] || "").trim();
-    if (!firstUrl) {
-      return "";
-    }
-    const encodedList = encodeCoverList(list.length ? list : [firstUrl]);
-    const fallbackClass =
-      coverType === "top"
-        ? "annual-ranking-top-cover annual-ranking-top-cover-fallback"
-        : "annual-ranking-row-cover annual-ranking-row-cover-fallback";
-    const fallbackText = coverType === "top" ? "No Poster" : "No";
-    return `<img class="${className}" src="${escapeAnnualHtml(firstUrl)}" alt="${escapeAnnualHtml(item.title)}" loading="lazy" decoding="async" data-cover-list="${encodedList}" data-cover-index="0" data-fallback-class="${fallbackClass}" data-fallback-text="${fallbackText}">`;
-  }
-
-  function bindAnnualCoverFallbacks(host) {
-    if (!host) {
-      return;
-    }
-    host.querySelectorAll("img[data-cover-list]").forEach((node) => {
-      if (!(node instanceof HTMLImageElement)) {
-        return;
-      }
-      if (node.dataset.coverBound === "1") {
-        return;
-      }
-      node.dataset.coverBound = "1";
-      node.addEventListener("error", () => {
-        const list = String(node.dataset.coverList || "")
-          .split("|")
-          .map((value) => {
-            try {
-              return decodeURIComponent(value);
-            } catch {
-              return "";
-            }
-          })
-          .filter(Boolean);
-        const nextIndex = Number(node.dataset.coverIndex || "0") + 1;
-        node.dataset.coverIndex = String(nextIndex);
-        if (nextIndex < list.length) {
-          node.src = list[nextIndex];
-          return;
-        }
-
-        const wrapper = node.parentElement;
-        if (!wrapper) {
-          return;
-        }
-        const fallback = document.createElement("div");
-        fallback.className = node.dataset.fallbackClass || "";
-        fallback.textContent = node.dataset.fallbackText || "No";
-        wrapper.replaceChildren(fallback);
-      });
-    });
-  }
-
-  function applyCoverCandidatesToItems(items) {
-    (items || []).forEach((item) => {
-      const coverKey = String(item?.coverCacheKey || item?.id || item?.itemId || "").trim();
-      if (!coverKey) {
-        return;
-      }
-      const fallbackItemKey = String(item?.itemId || "").trim();
-      const cached = state.annualCoverCache[coverKey] || (fallbackItemKey ? state.annualCoverCache[fallbackItemKey] : null);
-      if (!cached) {
-        return;
-      }
-      item.coverCandidatesTop = cached.top || [];
-      item.coverCandidatesList = cached.list || [];
-      item.coverResolveSource = cached.source || (hasAnnualCoverCandidates(cached) ? "id-chain" : "fallback");
-      item.coverCandidateCount = Math.max(0, Number(cached.candidateCount) || 0);
-      if (!item.posterUrl) {
-        item.posterUrl = getAnnualPosterFirstCandidates(item)[0] || "";
-      }
-    });
-  }
-
-  async function hydrateAnnualCoverCacheFromItems(items) {
-    purgeAnnualEmptyCoverCache();
-    const queue = (items || [])
-      .map((item) => ({
-        id: String(item?.id || "").trim(),
-        itemId: String(item?.itemId || "").trim(),
-        coverCacheKey: String(item?.coverCacheKey || item?.id || item?.itemId || "").trim(),
-        title: String(item?.title || "").trim(),
-        coverSearchTitles: Array.isArray(item?.coverSearchTitles) ? item.coverSearchTitles : []
-      }))
-      .filter((item) => item.coverCacheKey || item.itemId)
-      .slice(0, MAX_RANKING_ITEMS);
-
-    const seen = new Set();
-    for (const item of queue) {
-      const key = item.coverCacheKey || item.itemId;
-      if (!key || seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      await resolveAnnualCoverCandidates(item);
-    }
-  }
-
-  function getTypeFromItem(item) {
-    const type = String(item?.Type || "").toLowerCase();
-    if (type === "movie") {
-      return "movie";
-    }
-    if (type === "series" || type === "episode" || type === "season") {
-      return "series";
-    }
-    return "other";
-  }
-
-  function getTypeFromLog(log, title) {
-    const rawType = String(log?.ItemType || log?.Item?.Type || log?.Type || "").toLowerCase();
-    if (rawType.includes("movie")) {
-      return "movie";
-    }
-    if (rawType.includes("series") || rawType.includes("episode") || rawType.includes("season")) {
-      return "series";
-    }
-    const inferred = inferMediaTypeLabel(title);
-    if (inferred === "Series" || inferred === "Episode") {
-      return "series";
-    }
-    return "other";
-  }
-
-  function normalizeRankingItem(rawItem) {
-    const id = String(rawItem?.Id || "").trim();
-    const rawType = String(rawItem?.Type || "").toLowerCase();
-    const baseTitle = String(rawItem?.Name || "未命名内容").trim();
-    const title =
-      rawType === "season"
-        ? buildAnnualSeasonTitle(String(rawItem?.SeriesName || "").trim(), rawItem, baseTitle)
-        : normalizeAnnualMediaTitle(baseTitle);
-    const type = getTypeFromItem(rawItem);
-    const aggregateKind = rawType === "season" ? "season" : type;
-    const playCountRaw = rawItem?.PlayCount ?? rawItem?.UserData?.PlayCount ?? 0;
-    const playCount = Math.max(0, Number(playCountRaw) || 0);
-    const runTicks = Number(rawItem?.RunTimeTicks || 0);
-    const runtimeSeconds = runTicks > 0 ? Math.floor(runTicks / 10000000) : 0;
-    const totalDurationMinutes = runtimeSeconds > 0 ? Math.max(0, Math.round((runtimeSeconds * playCount) / 60)) : 0;
-
-    return {
-      id,
-      coverCacheKey: buildAnnualAggregateKey(type, id, title, aggregateKind),
-      itemId: id,
-      title,
-      type,
-      playCount,
-      totalDurationMinutes,
-      lastPlayed: rawItem?.DateLastPlayed || rawItem?.DateLastContentAdded || rawItem?.DateCreated || "",
-      posterUrl: "",
-      coverSearchTitles: buildAnnualCoverSearchTitles(title),
-      coverResolveSource: "fallback",
-      coverCandidateCount: 0,
-      coverCandidatesTop: [],
-      coverCandidatesList: []
-    };
-  }
-
-  function normalizeAnnualBackendItem(rawItem) {
-    const id = String(rawItem?.id || rawItem?.itemId || rawItem?.Id || "").trim();
-    const title = normalizeAnnualMediaTitle(String(rawItem?.name || rawItem?.title || rawItem?.Name || "未命名内容").trim());
-    const imageUrl = String(rawItem?.imageUrl || rawItem?.posterUrl || "").trim();
-    const type = normalizeAnnualMediaType(rawItem?.type || rawItem?.Type || "other");
-    return {
-      id: id || buildAnnualAggregateKey(type, "", title, "title"),
-      coverCacheKey: buildAnnualAggregateKey(type, id, title, type),
-      itemId: String(rawItem?.itemId || rawItem?.id || rawItem?.Id || "").trim(),
-      name: title,
-      title,
-      type,
-      year: rawItem?.year ?? rawItem?.ProductionYear ?? null,
-      overview: String(rawItem?.overview || rawItem?.Overview || ""),
-      imageTag: String(rawItem?.imageTag || ""),
-      imageUrl,
-      playCount: Math.max(0, Number(rawItem?.playCount || rawItem?.PlayCount) || 0),
-      duration: Math.max(0, Number(rawItem?.duration ?? rawItem?.totalDurationMinutes) || 0),
-      totalDurationMinutes: Math.max(0, Number(rawItem?.totalDurationMinutes ?? rawItem?.duration) || 0),
-      lastPlayed: String(rawItem?.lastPlayed || rawItem?.DateLastPlayed || ""),
-      posterUrl: imageUrl,
-      coverSearchTitles: buildAnnualCoverSearchTitles(title),
-      coverResolveSource: imageUrl ? "backend" : "none",
-      coverCandidateCount: imageUrl ? 1 : 0,
-      coverCandidatesTop: [],
-      coverCandidatesList: []
-    };
-  }
-
-  function dedupeById(items) {
-    const map = new Map();
-    items.forEach((item) => {
-      if (!item?.id) {
-        return;
-      }
-      if (!map.has(item.id)) {
-        map.set(item.id, item);
-      }
-    });
-    return Array.from(map.values());
-  }
-
-  function stripEpisodeHintsFromTitle(title) {
-    let next = String(title || "").trim();
-    if (!next) {
-      return "";
-    }
-
-    const rules = [
-      /\s*[-–—]\s*S\d+\s*,?\s*E(?:P)?\d+\b.*$/i,
-      /\s*[-–—]\s*S\d+\s*E\d+\b.*$/i,
-      /\s*[-–—]\s*第\s*\d+\s*季\s*第\s*\d+\s*集.*$/i,
-      /\s*[-–—]\s*第\s*\d+\s*集.*$/i
-    ];
-    rules.forEach((pattern) => {
-      next = next.replace(pattern, "").trim();
-    });
-    return next;
-  }
-
-  function normalizeAnnualMediaTitle(title) {
-    const stripped = stripEpisodeHintsFromTitle(title);
-    return stripped || String(title || "").trim() || "未命名内容";
-  }
-
-  function normalizeAnnualMediaType(value, fallbackType = "other") {
-    const type = String(value || fallbackType || "").toLowerCase();
-    if (type.includes("movie")) {
-      return "movie";
-    }
-    if (type.includes("series") || type.includes("episode") || type.includes("season")) {
-      return "series";
-    }
-    if (type === "movie" || type === "series" || type === "other") {
-      return type;
-    }
-    return String(fallbackType || "other").toLowerCase();
-  }
-
-  function normalizeAnnualAggregateKind(value, fallbackKind = "title") {
-    const kind = String(value || fallbackKind || "").toLowerCase();
-    if (kind.includes("season")) {
-      return "season";
-    }
-    if (kind.includes("series")) {
-      return "series";
-    }
-    if (kind.includes("movie")) {
-      return "movie";
-    }
-    return "title";
-  }
-
-  function buildAnnualAggregateKey(type, aggregateId, aggregateTitle, aggregateKind = "") {
-    const normalizedType = normalizeAnnualMediaType(type || "other");
-    const normalizedKind = normalizeAnnualAggregateKind(aggregateKind || normalizedType);
-    const id = String(aggregateId || "").trim();
-    const titleKey = normalizeMediaLookupKey(normalizeAnnualMediaTitle(aggregateTitle || ""));
-    if (normalizedKind === "season") {
-      return id ? `season:${id}` : `season-title:${titleKey || "unknown"}`;
-    }
-    if (normalizedKind === "series") {
-      return id ? `series:${id}` : `series-title:${titleKey || "unknown"}`;
-    }
-    if (normalizedKind === "movie") {
-      return id ? `movie:${id}` : `movie-title:${titleKey || "unknown"}`;
-    }
-    return `title:${normalizedType}:${titleKey || "unknown"}`;
-  }
-
-  function formatAnnualSeasonLabel(seasonDetail, fallbackTitle = "") {
-    const index = Number(seasonDetail?.IndexNumber ?? seasonDetail?.ParentIndexNumber ?? 0);
-    if (Number.isFinite(index) && index > 0) {
-      return `第${index}季`;
-    }
-    const rawName = String(seasonDetail?.Name || "").trim();
-    if (/第\s*\d+\s*季/.test(rawName)) {
-      const match = rawName.match(/第\s*\d+\s*季/);
-      return match?.[0] || rawName;
-    }
-    const seasonMatch = rawName.match(/season\s*(\d+)/i);
-    if (seasonMatch?.[1]) {
-      return `第${seasonMatch[1]}季`;
-    }
-    const fallback = String(fallbackTitle || "");
-    const fallbackMatch = fallback.match(/第\s*\d+\s*季/);
-    if (fallbackMatch?.[0]) {
-      return fallbackMatch[0];
-    }
-    return rawName || "";
-  }
-
-  function buildAnnualSeasonTitle(seriesName, seasonDetail, fallbackTitle = "") {
-    const cleanSeries = normalizeAnnualMediaTitle(seriesName || "");
-    const seasonLabel = formatAnnualSeasonLabel(seasonDetail, fallbackTitle);
-    if (cleanSeries && seasonLabel) {
-      return `${cleanSeries} - ${seasonLabel}`;
-    }
-    return normalizeAnnualMediaTitle(cleanSeries || seasonLabel || fallbackTitle);
-  }
-
-  function buildAnnualCoverSearchTitles(...titles) {
-    const out = [];
-    const seen = new Set();
-    const push = (value) => {
-      const text = String(value || "").trim();
-      if (!text) {
-        return;
-      }
-      const key = normalizeMediaLookupKey(text);
-      if (!key || seen.has(key)) {
-        return;
-      }
-      seen.add(key);
-      out.push(text);
-    };
-
-    titles
-      .flat()
-      .forEach((raw) => {
-        const direct = String(raw || "").trim();
-        const normalized = normalizeAnnualMediaTitle(raw);
-        const seasonStripped = stripAnnualSeasonSuffix(direct);
-        const normalizedSeasonStripped = stripAnnualSeasonSuffix(normalized);
-        const beforeDash = direct.split("-")[0]?.trim() || "";
-        const beforeLongDash = direct.split("—")[0]?.trim() || "";
-        [direct, normalized, seasonStripped, normalizedSeasonStripped, beforeDash, beforeLongDash].forEach(push);
-      });
-
-    return out;
-  }
-
-  function getAnnualCoverHitStats(items) {
-    const rows = Array.isArray(items) ? items : [];
-    const total = rows.length;
-    const hits = rows.reduce((count, item) => {
-      const hasDirect = Boolean(String(item?.posterUrl || "").trim());
-      const hasCandidates = (Array.isArray(item?.coverCandidatesTop) && item.coverCandidatesTop.length > 0) || (Array.isArray(item?.coverCandidatesList) && item.coverCandidatesList.length > 0);
-      return count + (hasDirect || hasCandidates ? 1 : 0);
-    }, 0);
-    return { hits, total };
-  }
-
-  async function resolveAnnualMediaIdentityFromEvent(event) {
-    const fallbackTitle = normalizeAnnualMediaTitle(event?.title || "");
-    const fallbackType = normalizeAnnualMediaType(event?.type || "other");
-    const itemId = String(event?.itemId || "").trim();
-    if (!itemId) {
-      return {
-        aggregateKey: buildAnnualAggregateKey(fallbackType, "", fallbackTitle, "title"),
-        aggregateId: "",
-        aggregateType: fallbackType,
-        aggregateKind: "title",
-        aggregateTitle: fallbackTitle,
-        coverCacheKey: buildAnnualAggregateKey(fallbackType, "", fallbackTitle, "title"),
-        coverItemId: "",
-        coverSearchTitles: buildAnnualCoverSearchTitles(fallbackTitle),
-        detailType: fallbackType,
-        fallbackDurationMin: 0
-      };
-    }
-
-    if (Object.prototype.hasOwnProperty.call(state.annualMediaIdentityCache, itemId)) {
-      return state.annualMediaIdentityCache[itemId];
-    }
-
-    const detail = await getAnnualItemDetail(itemId);
-    const detailType = normalizeAnnualMediaType(detail?.Type || fallbackType, fallbackType);
-    const rawDetailType = String(detail?.Type || "").toLowerCase();
-    const detailRuntimeTicks = Number(detail?.RunTimeTicks || 0);
-    const fallbackDurationMin = detailRuntimeTicks > 0 ? Math.max(1, Math.round(detailRuntimeTicks / 10000000 / 60)) : 0;
-
-    let aggregateType = detailType;
-    let aggregateKind = detailType === "movie" ? "movie" : detailType === "series" ? "series" : "title";
-    let aggregateId = "";
-    let aggregateTitle = fallbackTitle;
-    let coverItemId = itemId;
-    let coverSearchTitles = buildAnnualCoverSearchTitles(fallbackTitle);
-
-    if (detailType === "series" && rawDetailType === "episode") {
-      const seasonId = String(detail?.SeasonId || detail?.ParentId || "").trim();
-      const seriesId = String(detail?.SeriesId || "").trim();
-
-      const seasonDetail = seasonId ? await getAnnualItemDetail(seasonId) : null;
-      const resolvedSeriesId = String(seasonDetail?.SeriesId || seriesId || "").trim();
-      const seriesDetail = resolvedSeriesId ? await getAnnualItemDetail(resolvedSeriesId) : null;
-      const seriesTitle = String(seriesDetail?.Name || detail?.SeriesName || seasonDetail?.SeriesName || "").trim();
-
-      if (seasonId) {
-        aggregateKind = "season";
-        aggregateId = seasonId;
-        coverItemId = seasonId;
-        aggregateTitle = buildAnnualSeasonTitle(seriesTitle, seasonDetail || detail, fallbackTitle);
-        coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle, seriesTitle, seasonDetail?.Name, fallbackTitle);
-      } else if (resolvedSeriesId) {
-        aggregateKind = "series";
-        aggregateId = resolvedSeriesId;
-        coverItemId = resolvedSeriesId;
-        aggregateTitle = normalizeAnnualMediaTitle(seriesTitle || fallbackTitle);
-        coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle, fallbackTitle);
-      }
-    } else if (detailType === "series" && rawDetailType === "season") {
-      const seriesId = String(detail?.SeriesId || detail?.ParentId || "").trim();
-      const seriesDetail = seriesId ? await getAnnualItemDetail(seriesId) : null;
-      const seriesTitle = String(seriesDetail?.Name || detail?.SeriesName || "").trim();
-      aggregateKind = "season";
-      aggregateId = itemId;
-      coverItemId = itemId;
-      aggregateTitle = buildAnnualSeasonTitle(seriesTitle, detail, fallbackTitle);
-      coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle, seriesTitle, detail?.Name, fallbackTitle);
-    } else if (detailType === "series") {
-      aggregateId = detail ? itemId : "";
-      coverItemId = itemId;
-      aggregateTitle = normalizeAnnualMediaTitle(String(detail?.Name || detail?.SeriesName || fallbackTitle).trim());
-      aggregateKind = "series";
-      coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle, fallbackTitle);
-    } else if (detailType === "movie") {
-      aggregateId = itemId;
-      coverItemId = itemId;
-      aggregateTitle = normalizeAnnualMediaTitle(String(detail?.Name || fallbackTitle).trim());
-      aggregateKind = "movie";
-      coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle, fallbackTitle);
-    } else {
-      aggregateId = itemId;
-      coverItemId = itemId;
-      aggregateTitle = fallbackTitle;
-      aggregateType = fallbackType;
-      aggregateKind = "title";
-      coverSearchTitles = buildAnnualCoverSearchTitles(aggregateTitle);
-    }
-
-    const aggregateKey = buildAnnualAggregateKey(aggregateType, aggregateId, aggregateTitle, aggregateKind);
-
-    const identity = {
-      aggregateKey,
-      aggregateId,
-      aggregateType,
-      aggregateKind,
-      aggregateTitle,
-      coverCacheKey: aggregateKey,
-      coverItemId,
-      coverSearchTitles,
-      detailType,
-      fallbackDurationMin
-    };
-    state.annualMediaIdentityCache[itemId] = identity;
-    return identity;
-  }
-
-  async function enrichAnnualEventsWithMediaIdentity(events) {
-    const list = events || [];
-    const identityPromises = new Map();
-    const getIdentityPromise = (event) => {
-      const itemId = String(event?.itemId || "").trim();
-      const fallbackTitle = normalizeAnnualMediaTitle(event?.title || "");
-      const key = itemId ? `id:${itemId}` : `title:${normalizeMediaLookupKey(fallbackTitle)}`;
-      if (!identityPromises.has(key)) {
-        identityPromises.set(key, resolveAnnualMediaIdentityFromEvent(event));
-      }
-      return identityPromises.get(key);
-    };
-    const resolved = await Promise.all(
-      list.map(async (event) => {
-        const identity = await getIdentityPromise(event);
-        return {
-          ...event,
-          durationMin: Math.max(0, Number(event?.durationMin) || 0) || Math.max(0, Number(identity?.fallbackDurationMin) || 0),
-          aggregateKey: identity.aggregateKey,
-          aggregateId: identity.aggregateId,
-          aggregateType: identity.aggregateType,
-          aggregateKind: identity.aggregateKind,
-          aggregateTitle: identity.aggregateTitle,
-          coverCacheKey: identity.coverCacheKey,
-          coverItemId: identity.coverItemId,
-          coverSearchTitles: identity.coverSearchTitles
-        };
-      })
-    );
-    return resolved;
-  }
-
-  function parseScopeUserName(scopeValue) {
-    const value = String(scopeValue || "");
-    if (!value.startsWith("user:")) {
-      return "";
-    }
-    try {
-      return decodeURIComponent(value.slice(5)).trim();
-    } catch {
-      return "";
-    }
-  }
-
-  function buildScopeOptionsFromEvents(events) {
-    const names = [];
-    const seen = new Set();
-    const pushName = (name) => {
-      const normalized = String(name || "").trim();
-      if (!normalized) {
-        return;
-      }
-      const key = normalized.toLowerCase();
-      if (seen.has(key)) {
-        return;
-      }
-      seen.add(key);
-      names.push(normalized);
-    };
-
-    (events || []).forEach((event) => pushName(event.userName));
-    (appState.users || []).forEach((user) => pushName(user?.Name));
-
-    return [
-      { value: "all", label: "全服" },
-      ...names.map((name) => ({ value: `user:${encodeURIComponent(name)}`, label: name }))
-    ];
-  }
-
-  function filterEventsByScope(events) {
-    const scopeUserName = parseScopeUserName(state.scope);
-    if (!scopeUserName) {
-      return events;
-    }
-    return (events || []).filter((event) => String(event.userName || "").toLowerCase() === scopeUserName.toLowerCase());
-  }
-
-  function aggregateEventsToRanking(events) {
-    const map = new Map();
-    (events || []).forEach((event) => {
-      const normalizedType = normalizeAnnualMediaType(event.aggregateType || event.type || "other");
-      const normalizedTitle = normalizeAnnualMediaTitle(event.aggregateTitle || event.title || "");
-      const key =
-        String(event.aggregateKey || "").trim() ||
-        buildAnnualAggregateKey(normalizedType, event.aggregateId || "", normalizedTitle, event.aggregateKind || "");
-      const current = map.get(key) || {
-        id: key,
-        coverCacheKey: String(event.coverCacheKey || key),
-        itemId: event.coverItemId || event.aggregateId || event.itemId || "",
-        title: normalizedTitle,
-        type: normalizedType,
-        playCount: 0,
-        totalDurationMinutes: 0,
-        lastPlayed: event.playedAt || "",
-        posterUrl: event.posterUrl || "",
-        coverSearchTitles: Array.isArray(event.coverSearchTitles) ? event.coverSearchTitles : [],
-        coverResolveSource: "fallback",
-        coverCandidateCount: 0,
-        coverCandidatesTop: [],
-        coverCandidatesList: []
-      };
-
-      current.playCount += 1;
-      current.totalDurationMinutes += Math.max(0, Number(event.durationMin) || 0);
-      if (!current.itemId && (event.coverItemId || event.aggregateId || event.itemId)) {
-        current.itemId = event.coverItemId || event.aggregateId || event.itemId;
-      }
-      if (!current.posterUrl && event.posterUrl) {
-        current.posterUrl = event.posterUrl;
-      }
-      const mergedSearchTitles = buildAnnualCoverSearchTitles(current.coverSearchTitles, event.coverSearchTitles, normalizedTitle);
-      current.coverSearchTitles = mergedSearchTitles;
-      if (current.type === "other" && normalizedType && normalizedType !== "other") {
-        current.type = normalizedType;
-      }
-      if (!current.title || current.title === "未命名内容") {
-        current.title = normalizedTitle;
-      }
-      const currentTime = new Date(current.lastPlayed || 0).getTime();
-      const nextTime = new Date(event.playedAt || 0).getTime();
-      if (Number.isFinite(nextTime) && nextTime > currentTime) {
-        current.lastPlayed = event.playedAt || current.lastPlayed;
-      }
-
-      map.set(key, current);
-    });
-
-    return Array.from(map.values());
-  }
-
-  async function fetchActivityLogsPaged(maxCount = 2000, chunk = 200) {
-    const firstResult = await embyFetch(`/System/ActivityLog/Entries?Limit=${chunk}&StartIndex=0`);
-    const firstItems = Array.isArray(firstResult?.Items) ? firstResult.Items : Array.isArray(firstResult) ? firstResult : [];
-    const total = Math.min(Math.max(0, Number(firstResult?.TotalRecordCount || firstItems.length || 0)), maxCount);
-    if (!firstItems.length || firstItems.length >= total) {
-      return firstItems.slice(0, maxCount);
-    }
-
-    const starts = [];
-    for (let start = firstItems.length; start < total; start += chunk) {
-      starts.push(start);
-    }
-    const pages = await Promise.all(
-      starts.map((startIndex) =>
-        embyFetch(`/System/ActivityLog/Entries?Limit=${chunk}&StartIndex=${startIndex}`)
-          .then((result) => (Array.isArray(result?.Items) ? result.Items : Array.isArray(result) ? result : []))
-          .catch(() => [])
-      )
-    );
-    return [...firstItems, ...pages.flat()].slice(0, maxCount);
-  }
-
-  function normalizePlaybackEventsFromLogs(logs) {
-    const keywords = ["播放", "观看", "play", "playback", "playing", "watched", "stream"];
-    const events = [];
-    const dedupe = new Set();
-
-    (logs || []).forEach((log) => {
-      const text = [log?.Name, log?.ShortOverview, log?.Overview, log?.Message, log?.Description].filter(Boolean).join(" ");
-      const lower = text.toLowerCase();
-      const matchesPlayback = keywords.some((keyword) => lower.includes(keyword));
-      if (!matchesPlayback) {
-        return;
-      }
-
-      const action = inferPlaybackAction(text);
-      if (action === "pause") {
-        return;
-      }
-
-      const title = extractMediaTitleCandidate(log) || extractTitleFromLog(log) || "";
-      if (!title) {
-        return;
-      }
-
-      const parsed = parseUserAndPlayerFromText(log);
-      const userName = String(log?.UserName || log?.ByUserName || log?.User?.Name || parsed?.userName || "未知用户").trim();
-      const playedAt = log?.Date || log?.StartDate || log?.DateCreated || "";
-      const playedTime = new Date(playedAt).getTime();
-      if (!Number.isFinite(playedTime) || playedTime <= 0) {
-        return;
-      }
-
-      const itemId = String(log?.ItemId || log?.Item?.Id || "").trim();
-      const duration = parsePlaybackDuration(log, text);
-      const dedupeKey = `${itemId || normalizeMediaLookupKey(title)}|${userName.toLowerCase()}|${Math.floor(playedTime / 60000)}`;
-      if (dedupe.has(dedupeKey)) {
-        return;
-      }
-      dedupe.add(dedupeKey);
-
-      events.push({
-        title: title.trim(),
-        userName,
-        itemId,
-        playedAt,
-        durationMin: duration.minutes || 0,
-        type: getTypeFromLog(log, title),
-        posterUrl: ""
-      });
-    });
-
-    return events;
-  }
-
-  async function fetchFallbackRankingItems() {
-    const [movieResult, seriesResult] = await Promise.all([
-      embyFetch(
-        "/Items?Recursive=true&IncludeItemTypes=Movie&Fields=PlayCount,RunTimeTicks,DateLastPlayed,DateLastContentAdded,DateCreated,Type&SortBy=PlayCount&SortOrder=Descending&Limit=600"
-      ).catch(() => ({ Items: [] })),
-      embyFetch(
-        "/Items?Recursive=true&IncludeItemTypes=Season,Series&Fields=PlayCount,RunTimeTicks,DateLastPlayed,DateLastContentAdded,DateCreated,Type,SeriesName,ParentIndexNumber,IndexNumber&SortBy=PlayCount&SortOrder=Descending&Limit=600"
-      ).catch(() => ({ Items: [] }))
-    ]);
-
-    const movieItems = Array.isArray(movieResult?.Items) ? movieResult.Items : Array.isArray(movieResult) ? movieResult : [];
-    const seriesItems = Array.isArray(seriesResult?.Items) ? seriesResult.Items : Array.isArray(seriesResult) ? seriesResult : [];
-
-    return dedupeById([...movieItems, ...seriesItems].map(normalizeRankingItem)).filter(
-      (item) => item.playCount > 0 || item.totalDurationMinutes > 0
-    );
-  }
-
-  function rebuildItemsFromCurrentScope() {
-    const scopedEvents = filterEventsByScope(state.events || []);
-    state.items = aggregateEventsToRanking(scopedEvents);
-    applyFilterAndSort();
-  }
-
-  function applyFilterAndSort() {
-    const next = state.items
-      .filter((item) => {
-        if (state.category === "movie") {
-          return item.type === "movie";
-        }
-        if (state.category === "series") {
-          return item.type === "series";
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (state.sortBy === "duration") {
-          return b.totalDurationMinutes - a.totalDurationMinutes || b.playCount - a.playCount;
-        }
-        return b.playCount - a.playCount || b.totalDurationMinutes - a.totalDurationMinutes;
-      })
-      .slice(0, MAX_RANKING_ITEMS);
-    state.filteredItems = next;
-  }
-
-  async function fetchAnnualRankingData() {
-    requireAdminReadyForRequest("/api/ranking/annual");
-    const params = new URLSearchParams({
-      scope: state.scope || "all",
-      category: state.category || "global",
-      sortBy: state.sortBy || "playCount",
-      limit: String(MAX_RANKING_ITEMS),
-      ttlSeconds: String(Math.round(getAnnualCacheTtlMs() / 1000))
-    });
-    const response = await fetch(`/api/ranking/annual?${params.toString()}`, {
-      method: "GET",
-      cache: "no-store",
-      headers: {
-        Accept: "application/json"
-      }
-    });
-    let payload = null;
-    try {
-      payload = await response.json();
-    } catch {
-      payload = null;
-    }
-    if (!response.ok || !payload?.ok) {
-      throw new Error(payload?.error || `排行榜接口请求失败 (${response.status})`);
-    }
-
-    state.source = payload.cached ? "backend-cache" : "backend";
-    state.events = [];
-    state.rawLogCount = Math.max(0, Number(payload.rawLogCount) || 0);
-    state.matchedEventCount = Math.max(0, Number(payload.matchedEventCount) || 0);
-    state.viewCount = Math.max(0, Number(payload.viewCount) || 0);
-    state.scopeOptions =
-      Array.isArray(payload.scopeOptions) && payload.scopeOptions.length ? payload.scopeOptions : [{ value: "all", label: "全服" }];
-    state.scope = String(payload.scope || state.scope || "all");
-    if (!state.scopeOptions.some((option) => option.value === state.scope)) {
-      state.scope = "all";
-    }
-    state.items = Array.isArray(payload.items) ? payload.items.map(normalizeAnnualBackendItem) : [];
-    state.lastUpdatedAt = String(payload.generatedAt || new Date().toISOString());
-    applyFilterAndSort();
-    persistAnnualRankingCache();
-  }
-
-  function buildTopCard(item, rankIndex) {
-    if (!item) {
-      return `
-        <article class="annual-ranking-top-card is-empty rank-${rankIndex}">
-          <div class="annual-ranking-empty-card">暂无数据</div>
-        </article>
-      `;
-    }
-
-    const rankNo = rankIndex + 1;
-    const coverMarkup = buildAnnualCoverImageHtml(item, "annual-ranking-top-cover", "top");
-    return `
-      <article class="annual-ranking-top-card rank-${rankNo}">
-        <span class="annual-ranking-top-rank-label">TOP ${rankNo}</span>
-        <div class="annual-ranking-top-cover-wrap">
-          ${coverMarkup || `<div class="annual-ranking-top-cover annual-ranking-top-cover-fallback">No Poster</div>`}
-        </div>
-        <div class="annual-ranking-top-overlay">
-          <h4>${escapeAnnualHtml(item.title)}</h4>
-          <p>
-            <span>▶ ${escapeAnnualHtml(formatPlayCountLabel(item.playCount))}</span>
-            <span>⏱ ${escapeAnnualHtml(formatMinutesLabel(item.totalDurationMinutes))}</span>
-          </p>
-        </div>
-      </article>
-    `;
-  }
-
-  function renderTop3() {
-    if (!refs.top3Host) {
-      return;
-    }
-    const topItems = state.filteredItems.slice(0, 3);
-    const ordered = [topItems[1] || null, topItems[0] || null, topItems[2] || null];
-    refs.top3Host.innerHTML = ordered
-      .map((item, index) => {
-        const sourceRank = index === 1 ? 0 : index === 0 ? 1 : 2;
-        return buildTopCard(item, sourceRank);
-      })
-      .join("");
-    bindAnnualCoverFallbacks(refs.top3Host);
-  }
-
-  function renderAnnualSkeleton() {
-    if (refs.top3Host) {
-      refs.top3Host.innerHTML = [0, 1, 2]
-        .map(
-          (index) => `
-            <article class="annual-ranking-top-card annual-ranking-skeleton-card rank-${index + 1}">
-              <div class="annual-ranking-skeleton-block annual-ranking-skeleton-cover"></div>
-              <div class="annual-ranking-top-overlay">
-                <span class="annual-ranking-skeleton-line short"></span>
-                <span class="annual-ranking-skeleton-line title"></span>
-                <span class="annual-ranking-skeleton-line meta"></span>
-              </div>
-            </article>
-          `
-        )
-        .join("");
-    }
-    if (refs.listHost) {
-      refs.listHost.innerHTML = [0, 1, 2, 3]
-        .map(
-          () => `
-            <article class="annual-ranking-row annual-ranking-row-skeleton">
-              <div class="annual-ranking-skeleton-line rank"></div>
-              <div class="annual-ranking-row-main">
-                <div class="annual-ranking-skeleton-block annual-ranking-row-cover"></div>
-                <div class="annual-ranking-row-text">
-                  <span class="annual-ranking-skeleton-line title"></span>
-                  <span class="annual-ranking-skeleton-line meta"></span>
-                </div>
-              </div>
-              <div class="annual-ranking-skeleton-line date"></div>
-            </article>
-          `
-        )
-        .join("");
-    }
-  }
-
-  function renderList() {
-    if (!refs.listHost) {
-      return;
-    }
-    const listItems = state.filteredItems.slice(3, MAX_RANKING_ITEMS);
-    if (!listItems.length) {
-      if (state.source === "logs") {
-        refs.listHost.innerHTML = `<div class="annual-ranking-empty">暂无入围数据，请调整用户筛选或等待新的播放日志。</div>`;
-      } else if (state.source === "items") {
-        refs.listHost.innerHTML = `<div class="annual-ranking-empty">暂无入围数据，播放计数尚未形成有效排名。</div>`;
-      } else {
-        refs.listHost.innerHTML = `<div class="annual-ranking-empty">暂无播放事件，连接 Emby 后会自动生成榜单。</div>`;
-      }
-      return;
-    }
-    refs.listHost.innerHTML = listItems
-      .map((item, idx) => {
-        const rank = idx + 1;
-        const coverMarkup = buildAnnualCoverImageHtml(item, "annual-ranking-row-cover", "list");
-        return `
-          <article class="annual-ranking-row">
-            <div class="annual-ranking-rank">${rank}</div>
-            <div class="annual-ranking-row-main">
-              <div class="annual-ranking-row-cover-wrap">
-                ${coverMarkup || `<div class="annual-ranking-row-cover annual-ranking-row-cover-fallback">No</div>`}
-              </div>
-              <div class="annual-ranking-row-text">
-                <h5>${escapeAnnualHtml(item.title)}</h5>
-                <p>
-                  <span>▶ ${escapeAnnualHtml(formatPlayCountLabel(item.playCount))}</span>
-                  <span>⏱ ${escapeAnnualHtml(formatMinutesLabel(item.totalDurationMinutes))}</span>
-                </p>
-              </div>
-            </div>
-            <div class="annual-ranking-row-meta">${escapeAnnualHtml(formatShortDateTime(item.lastPlayed))}</div>
-          </article>
-        `;
-      })
-      .join("");
-    bindAnnualCoverFallbacks(refs.listHost);
-  }
-
-  function syncActiveButtons() {
-    if (!refs.controls) {
-      return;
-    }
-    refs.controls.querySelectorAll("[data-annual-category]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-annual-category") === state.category);
-    });
-    refs.controls.querySelectorAll("[data-annual-sort]").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-annual-sort") === state.sortBy);
-    });
-    const scope = refs.controls.querySelector("#annual-ranking-scope");
-    if (scope instanceof HTMLSelectElement) {
-      scope.innerHTML = (state.scopeOptions || [{ value: "all", label: "全服" }])
-        .map((option) => `<option value="${escapeAnnualHtml(option.value)}">${escapeAnnualHtml(option.label)}</option>`)
-        .join("");
-      if (!state.scopeOptions.some((option) => option.value === state.scope)) {
-        state.scope = "all";
-      }
-      scope.value = state.scope;
-    }
-  }
-
-  function renderAnnualRanking() {
-    if (!refs.root || !refs.status) {
-      return;
-    }
-    refs.root.hidden = false;
-    syncActiveButtons();
-
-    if (!isConnected()) {
-      refs.status.textContent = "未连接 Emby，等待同步";
-      if (refs.top3Host) {
-        refs.top3Host.innerHTML = `<div class="annual-ranking-empty">请先在媒体库配置中连接 Emby。</div>`;
-      }
-      if (refs.listHost) {
-        refs.listHost.innerHTML = "";
-      }
-      return;
-    }
-
-    if (state.loading) {
-      refs.status.textContent = state.filteredItems.length ? "正在后台更新榜单数据..." : "正在同步榜单数据...";
-      if (!state.filteredItems.length) {
-        renderAnnualSkeleton();
-        return;
-      }
-    }
-
-    if (state.error) {
-      refs.status.textContent = `同步失败：${state.error}`;
-    } else if (state.lastUpdatedAt) {
-      const coverStats = getAnnualCoverHitStats(state.filteredItems);
-      const coverText = coverStats.total > 0 ? ` · 封面 ${coverStats.hits}/${coverStats.total}` : "";
-      if (state.source === "backend" || state.source === "backend-cache") {
-        const cacheText = state.source === "backend-cache" ? " · 命中服务端缓存" : "";
-        refs.status.textContent = `最近更新：${formatShortDateTime(state.lastUpdatedAt)} · 日志 ${state.rawLogCount} · 命中 ${state.matchedEventCount}${coverText}${cacheText}`;
-      } else if (state.source === "logs") {
-        refs.status.textContent = `最近更新：${formatShortDateTime(state.lastUpdatedAt)} · 日志 ${state.rawLogCount} · 命中 ${state.matchedEventCount}${coverText}`;
-      } else if (state.source === "items") {
-        refs.status.textContent = `最近更新：${formatShortDateTime(state.lastUpdatedAt)} · 已使用播放计数兜底${coverText}`;
-      } else {
-        refs.status.textContent = `最近更新：${formatShortDateTime(state.lastUpdatedAt)} · 暂无播放事件${coverText}`;
-      }
-    } else {
-      refs.status.textContent = "等待同步";
-    }
-
-    renderTop3();
-    renderList();
-  }
-
-  function bindControlEvents() {
-    if (!refs.controls) {
-      return;
-    }
-    refs.controls.querySelectorAll("[data-annual-category]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.category = btn.getAttribute("data-annual-category") || "global";
-        applyFilterAndSort();
-        renderAnnualRanking();
-        refreshAnnualRanking({ manual: false });
-      });
-    });
-    refs.controls.querySelectorAll("[data-annual-sort]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.sortBy = btn.getAttribute("data-annual-sort") || "playCount";
-        applyFilterAndSort();
-        renderAnnualRanking();
-        refreshAnnualRanking({ manual: false });
-      });
-    });
-    const scope = refs.controls.querySelector("#annual-ranking-scope");
-    if (scope instanceof HTMLSelectElement) {
-      scope.addEventListener("change", () => {
-        state.scope = scope.value || "all";
-        applyFilterAndSort();
-        renderAnnualRanking();
-        refreshAnnualRanking({ manual: false });
-      });
-    }
-    const refreshBtn = refs.controls.querySelector("#annual-ranking-refresh-btn");
-    refreshBtn?.addEventListener("click", async () => {
-      await refreshAnnualRanking({ manual: true });
-    });
-  }
-
-  function ensureMounted() {
-    if (refs.root) {
-      return true;
-    }
-    const panel = document.querySelector("#view-content-ranking .panel");
-    if (!(panel instanceof HTMLElement)) {
-      return false;
-    }
-    const tableWrap = panel.querySelector(".user-table-wrap");
-    if (!(tableWrap instanceof HTMLElement)) {
-      return false;
-    }
-
-    const root = document.createElement("section");
-    root.id = "annual-ranking-module";
-    root.className = "annual-ranking-module";
-    root.innerHTML = `
-      <div class="annual-ranking-head">
-        <div class="annual-ranking-head-left">
-          <h3>🏆 年度风云榜</h3>
-          <p>全服播放热度与时长综合排行</p>
-        </div>
-        <div class="annual-ranking-controls">
-          <div class="annual-ranking-tabs">
-            <button type="button" data-annual-category="global" class="active">全局</button>
-            <button type="button" data-annual-category="movie">电影</button>
-            <button type="button" data-annual-category="series">剧集</button>
-          </div>
-          <div class="annual-ranking-tabs">
-            <button type="button" data-annual-sort="playCount" class="active">🔥 播放量</button>
-            <button type="button" data-annual-sort="duration">🕒 总时长</button>
-          </div>
-          <label class="annual-ranking-scope-wrap">
-            <span>🌏</span>
-            <select id="annual-ranking-scope">
-              <option value="all">全服</option>
-            </select>
-          </label>
-          <button id="annual-ranking-refresh-btn" type="button" class="annual-ranking-refresh-btn">刷新</button>
-        </div>
-      </div>
-      <p id="annual-ranking-status" class="annual-ranking-status">等待同步...</p>
-      <div id="annual-ranking-top3" class="annual-ranking-top3"></div>
-      <div class="annual-ranking-list-head">
-        <h4>📋 影片入围名单</h4>
-      </div>
-      <div id="annual-ranking-list" class="annual-ranking-list"></div>
-    `;
-
-    panel.insertBefore(root, tableWrap);
-    tableWrap.hidden = true;
-    tableWrap.style.display = "none";
-    refs.root = root;
-    refs.controls = root.querySelector(".annual-ranking-controls");
-    refs.top3Host = root.querySelector("#annual-ranking-top3");
-    refs.listHost = root.querySelector("#annual-ranking-list");
-    refs.status = root.querySelector("#annual-ranking-status");
-    bindControlEvents();
-    return true;
-  }
-
-  async function refreshAnnualRanking(options = {}) {
-    const { manual = false } = options;
-    if (state.refreshPromise) {
-      return state.refreshPromise;
-    }
-    if (!ensureMounted()) {
-      return;
-    }
-    if (!isAdminReady() || !isConnected()) {
-      state.error = "";
-      state.source = "none";
-      state.events = [];
-      state.scopeOptions = [{ value: "all", label: "全服" }];
-      state.rawLogCount = 0;
-      state.matchedEventCount = 0;
-      state.items = [];
-      state.filteredItems = [];
-      renderAnnualRanking();
-      return;
-    }
-
-    state.loading = true;
-    state.error = "";
-    renderAnnualRanking();
-    state.refreshPromise = (async () => {
-      try {
-        await fetchAnnualRankingData();
-        state.error = "";
-        if (manual) {
-          showToast("年度风云榜已刷新", 1000);
-        }
-      } catch (error) {
-        state.error = error?.message || "未知错误";
-        if (manual) {
-          showToast("年度风云榜刷新失败", 1200);
-        }
-      } finally {
-        state.loading = false;
-        state.refreshPromise = null;
-        renderAnnualRanking();
-      }
-    })();
-    return state.refreshPromise;
-  }
-
-  function startPolling() {
-    if (state.timerId || !isAdminReady()) {
-      return;
-    }
-    state.timerId = window.setInterval(() => {
-      refreshAnnualRanking({ manual: false });
-    }, POLL_INTERVAL_MS);
-  }
-
-  function stopPolling() {
-    if (!state.timerId) {
-      return;
-    }
-    window.clearInterval(state.timerId);
-    state.timerId = null;
-  }
-
-  function onViewChange() {
-    const view = getCurrentView();
-    if (!isAdminReady()) {
-      stopPolling();
-      state.activeView = "";
-      return;
-    }
-    if (state.activeView === view && state.mounted) {
-      return;
-    }
-    state.activeView = view;
-    if (view === "content-ranking") {
-      ensureMounted();
-      renderAnnualRanking();
-      refreshAnnualRanking({ manual: false });
-      startPolling();
-    } else {
-      stopPolling();
-    }
-  }
-
-  function observeViewChange() {
-    if (!elements.mainContent) {
-      return;
-    }
-    const observer = new MutationObserver(() => {
-      onViewChange();
-    });
-    observer.observe(elements.mainContent, { attributes: true, attributeFilter: ["data-active-view"] });
-  }
-
-  function bindExternalRefresh() {
-    elements.connectBtn?.addEventListener("click", () => {
-      window.setTimeout(() => {
-        if (getCurrentView() === "content-ranking") {
-          refreshAnnualRanking({ manual: false });
-        }
-      }, 300);
-    });
-  }
-
-  function init() {
-    if (state.mounted) {
-      return;
-    }
-    state.mounted = true;
-    ensureMounted();
-    restoreAnnualRankingCache();
-    renderAnnualRanking();
-    observeViewChange();
-    bindExternalRefresh();
-    onViewChange();
-  }
-
-  window.addEventListener("vistamirror:auth-ready", onViewChange);
-  window.addEventListener("vistamirror:auth-lock", stopPolling);
-  init();
-})();
+// Content ranking is maintained in content-ranking.js.

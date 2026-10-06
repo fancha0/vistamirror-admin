@@ -90,6 +90,19 @@ class AIToolRegistry:
         target = str(kind or "").strip()
         return [binding.definition for binding in self._bindings if binding.definition.kind == target]
 
+    def invoke_read(self, name: str, question: str) -> CommandReply:
+        """Explicit model-selected invocation, with server-side write exclusion."""
+        for binding in self._bindings:
+            if binding.definition.name != name:
+                continue
+            if binding.definition.kind != "read":
+                raise ValueError("该工具不能自动执行")
+            if binding.tool is not None:
+                return binding.tool.invoke(question)
+            if binding.handler is not None:
+                return binding.handler(question)
+        raise ValueError("工具不可用")
+
     def dispatch(
         self,
         question: str,

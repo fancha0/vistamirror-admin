@@ -72,7 +72,7 @@
 .md-seasons > div { display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e9edf5;font-size:13px; }
 .md-seasons span { color:#718098; }
 .md-group h3 { font-size:14px;margin:20px 0 10px; }
-.md-group small { margin-left:8px;color:#718098;font-size:12px;font-weight:400; }
+.md-group small { margin-left:8px;color:#718098;font-size:12px;font-weight:var(--vm-weight-regular); }
 .md-group > div { display:flex;flex-wrap:wrap;gap:6px; }
 .md-group span { border-radius:5px;padding:4px 7px;font-size:12px;background:#f2f5fa;color:#64748b; }
 .md-missing span { background:#fff0ef;color:#c95050; }

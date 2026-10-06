@@ -33,6 +33,13 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def _container_image_ref(config):
+    image = str(config.get("Image") or "")
+    labels = config.get("Labels") or {}
+    original = str(labels.get("io.vistamirror.update.image") or "")
+    return original if image.startswith("sha256:") and DOCKER_TARGET_PATTERN.fullmatch(original) else image
+
+
 class InfraError(RuntimeError):
     def __init__(self, message: str, *, status: int = 400, code: str = "infra_error") -> None:
         super().__init__(message)
@@ -305,7 +312,7 @@ class LocalDockerClient:
             names = item.get("Names") if isinstance(item.get("Names"), list) else []
             name = str(names[0] or "").lstrip("/") if names else str(item.get("Id") or "")[:12]
             containers.append({
-                "ID": str(item.get("Id") or ""), "Names": name, "Image": str(item.get("Image") or ""),
+                "ID": str(item.get("Id") or ""), "Names": name, "Image": _container_image_ref(item),
                 "ImageID": str(item.get("ImageID") or ""),
                 "State": str(item.get("State") or ""), "Status": str(item.get("Status") or ""),
                 "Ports": self._ports_text(item.get("Ports")), "Labels": dict(item.get("Labels") or {}),
@@ -400,7 +407,7 @@ class LocalDockerClient:
                     policies[name] = policy
         return policies
 
-    def recreate_container(self, container: str, image: str, progress: Callable[..., None] | None = None) -> dict[str, Any]:
+    def recreate_container(self, container: str, image: str, progress: Callable[..., None] | None = None, *, prepared_image_id: str = "", expected_container_id: str = "") -> dict[str, Any]:
         """拉取新镜像并按原配置原地重建容器；失败自动回滚。"""
         def report(step: str, percent: int | None = None, *, log: bool = True) -> None:
             if progress:
@@ -412,39 +419,8 @@ class LocalDockerClient:
                     pass
 
         self.assert_update_supported(self.inspect_container(container))
-        report(f"拉取镜像 {image}", 5)
-        log_fn = getattr(progress, "log", None)
-        if progress is not None:
-            layers: dict[str, list[int]] = {}
-            finished_layers: set[str] = set()
-
-            def on_pull_event(event: dict[str, Any]) -> None:
-                layer = str(event.get("id") or "")
-                detail = event.get("progressDetail") if isinstance(event.get("progressDetail"), dict) else {}
-                current = int(detail.get("current") or 0)
-                total = int(detail.get("total") or 0)
-                status_text = str(event.get("status") or "")
-                if layer and total > 0:
-                    layers[layer] = [current, total]
-                if layer and status_text in ("Pull complete", "Already exists") and layer not in finished_layers:
-                    finished_layers.add(layer)
-                    if callable(log_fn):
-                        log_fn(f"pull: 层 {layer} {'已存在' if status_text == 'Already exists' else '下载完成'}")
-                if not layer and status_text.startswith("Status:") and callable(log_fn):
-                    log_fn(f"pull: {status_text}")
-                if layers:
-                    downloaded = sum(item[0] for item in layers.values())
-                    overall = sum(item[1] for item in layers.values())
-                    if overall > 0:
-                        report(f"拉取镜像 {image}", 5 + int(downloaded / overall * 55), log=False)
-
-            self.pull_image_stream(image, on_event=on_pull_event)
-        else:
-            pull_result = self.pull_image(image)
-            if callable(log_fn):
-                for line in str(pull_result.get("output") or "").splitlines():
-                    if line.strip():
-                        log_fn(f"pull: {line.strip()}")
+        if not prepared_image_id:
+            prepared_image_id = self.prepare_image(image, progress)['imageId']
         report("读取容器配置", 62)
         info = self.inspect_container(container)
         self.assert_update_supported(info)
@@ -452,7 +428,16 @@ class LocalDockerClient:
         old_id = str(info.get("Id") or container)
         was_running = bool((info.get("State") or {}).get("Running"))
         config = copy.deepcopy(info.get("Config") or {})
-        config["Image"] = image
+        if expected_container_id and old_id != expected_container_id:
+            raise InfraError("容器已被其他操作替换，请重新提交更新。", code="container_changed")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", prepared_image_id):
+            raise InfraError("准备好的镜像 ID 无效。", code="invalid_prepared_image")
+        self.inspect_image(prepared_image_id)  # Prepared image must still exist before stopping anything.
+        if info.get("Image") == prepared_image_id and _container_image_ref(config) == image:
+            report("镜像未变化，跳过重建", 100)
+            return {"exitCode": 0, "skipped": True, "output": "镜像未变化，容器保持运行，未执行重建。"}
+        config["Image"] = prepared_image_id
+        config["Labels"] = {**(config.get("Labels") or {}), "io.vistamirror.update.image": image}
         host_config = copy.deepcopy(info.get("HostConfig") or {})
         # Inspect 的 Mounts 包含匿名卷的真实名称，复用它们避免创建空的新卷。
         explicit = {m.get("Target") for m in host_config.get("Mounts") or []}
@@ -580,6 +565,16 @@ class LocalDockerClient:
                 raise InfraError("新容器健康检查超时。", code="container_health_timeout")
             time.sleep(interval)
 
+    def prepare_image(self, image: str, progress=None) -> dict[str, Any]:
+        from .infra_pull_progress import PullProgress
+        if progress:
+            progress(f"连接镜像源：{image}", None)
+        self.pull_image_stream(image, on_event=PullProgress(progress) if progress else None)
+        image_id = str(self.inspect_image(image).get("Id") or "")
+        if not re.fullmatch(r"sha256:[0-9a-f]{64}", image_id):
+            raise InfraError("镜像拉取后未取得有效 ID，未停止原容器。", code="image_id_missing")
+        return {"imageId": image_id}
+
     def pull_image(self, image: str) -> dict[str, Any]:
         return self.pull_image_stream(image)
 
@@ -594,7 +589,12 @@ class LocalDockerClient:
         connection = _UnixSocketHTTPConnection(self.socket_path, timeout=max(60, min(int(timeout), 1800)))
         messages: list[str] = []
         try:
-            connection.request("POST", f"/images/create?fromImage={urllib.parse.quote(image, safe='/:@')}")
+            # Engine API pulls every tag when neither tag nor digest is supplied.
+            # Match `docker pull` semantics, including registries with a port.
+            pull_ref = str(image).strip()
+            if "@" not in pull_ref and ":" not in pull_ref.rsplit("/", 1)[-1]:
+                pull_ref += ":latest"
+            connection.request("POST", f"/images/create?fromImage={urllib.parse.quote(pull_ref, safe='/:@')}")
             response = connection.getresponse()
             status = int(response.status)
             if status >= 400:
@@ -838,6 +838,7 @@ class InfraOperationManager:
         self._lock = threading.RLock()
         self._target_locks: dict[str, threading.Lock] = {}
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="infra-operation")
+        self._prepare_executor = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix="infra-image-prepare")
         # 此进程无法继续上一次启动中的线程，不让遗留记录永久阻塞更新。
         with self._lock:
             rows = self._load()
@@ -907,19 +908,33 @@ class InfraOperationManager:
             self._operation_id = operation_id
             self._last_key: tuple[str, Any] = ("", None)
             self._last_at = 0.0
+            self._phase = ""
+            self._phase_at = time.monotonic()
+            self._phase_started_iso = _now_iso()
+            self._timings = {}
 
-        def __call__(self, step: str, percent: int | float | None = None, *, log: bool = True) -> None:
+        def __call__(self, step: str, percent: int | float | None = None, *, log: bool = True, details=None) -> None:
             pct = None if percent is None else max(0, min(100, int(percent)))
             key = (str(step), pct)
             now = time.monotonic()
-            if not log and now - self._last_at < 1.0:
+            if not log and str(step) == self._phase and now - self._last_at < 1.0:
                 return  # 节流：同阶段同百分比的密集事件不重复写盘
+            if self._phase != str(step):
+                if self._phase:
+                    elapsed = now-self._phase_at
+                    self._timings[self._phase] = round(self._timings.get(self._phase, 0)+elapsed, 1)
+                    if elapsed >= 1: self.log(f"阶段耗时：{self._phase} {elapsed:.1f} 秒")
+                self._phase, self._phase_at = str(step), now
+                self._phase_started_iso = _now_iso()
             self._last_key = key
             self._last_at = now
             self._manager._update(self._operation_id, progress={
                 "step": str(step),
                 "percent": pct,
                 "at": _now_iso(),
+                "phaseStartedAt": self._phase_started_iso,
+                "timings": dict(self._timings),
+                "details": details or {},
             })
             if log:
                 self.log(str(step) if pct is None else f"{step}（{pct}%）")
@@ -936,6 +951,7 @@ class InfraOperationManager:
         description: str,
         callback: Callable[..., dict[str, Any]],
         with_progress: bool = False,
+        prepare: Callable | None = None,
     ) -> dict[str, Any]:
         operation = {
             "id": uuid.uuid4().hex,
@@ -963,24 +979,46 @@ class InfraOperationManager:
             self._save(rows)
             target_lock = self._target_locks.setdefault(host_id, threading.Lock())
 
-        def run() -> None:
-            with target_lock:
-                reporter = InfraOperationManager._Reporter(self, operation["id"])
-                reporter.log(f"任务开始：{description}")
-                self._update(operation["id"], status="running", startedAt=_now_iso())
-                try:
-                    result = callback(reporter) if with_progress else callback()
+        reporter = InfraOperationManager._Reporter(self, operation["id"])
+        submitted_at = time.monotonic()
+
+        def fail(err):
+            reporter("失败", None, log=False)
+            reporter.log(f"任务失败：{str(err)[:300]}")
+            self._update(operation["id"], status="failed", finishedAt=_now_iso(), error=str(err)[:800])
+            if self.event_logger:
+                self.event_logger(level="error", module="docker", action=action, message=f"{description}失败。", status=500, detail={"hostId": host_id, "target": target, "error": str(err)[:500]})
+
+        def start():
+            reporter.log(f"任务开始：{description}；排队 {time.monotonic()-submitted_at:.1f} 秒")
+            self._update(operation["id"], status="running", startedAt=_now_iso(), queueSeconds=round(time.monotonic()-submitted_at, 1))
+
+        def run(prepared=None) -> None:
+            try:
+                with target_lock:
+                    if prepare is None: start()
+                    result = callback(reporter, prepared) if prepare else callback(reporter) if with_progress else callback()
                     reporter.log("任务完成。")
-                    self._update(operation["id"], status="success", finishedAt=_now_iso(), result=result, error="", progress={"step": "完成", "percent": 100, "at": _now_iso()})
+                    reporter("完成", 100)
+                    self._update(operation["id"], status="success", finishedAt=_now_iso(), result=result, error="")
                     if self.event_logger:
                         self.event_logger(level="info", module="docker", action=action, message=description, status=200, detail={"hostId": host_id, "target": target})
-                except Exception as err:
-                    reporter.log(f"任务失败：{str(err)[:300]}")
-                    self._update(operation["id"], status="failed", finishedAt=_now_iso(), error=str(err)[:800])
-                    if self.event_logger:
-                        self.event_logger(level="error", module="docker", action=action, message=f"{description}失败。", status=500, detail={"hostId": host_id, "target": target, "error": str(err)[:500]})
+            except Exception as err:
+                fail(err)
 
-        self._executor.submit(run)
+        def prepare_then_queue():
+            try:
+                start()
+                prepared = prepare(reporter)
+                reporter("镜像已准备，等待切换容器", None)
+                self._executor.submit(run, prepared)
+            except Exception as err:
+                fail(err)
+
+        if prepare:
+            self._prepare_executor.submit(prepare_then_queue)
+        else:
+            self._executor.submit(run)
         return operation
 
 
@@ -1005,6 +1043,7 @@ class InfraService:
         self._inventory_details_cache: dict[str, dict[str, Any]] = {}
         self._update_check_locks: dict[str, threading.Lock] = {}
         self._update_revision: dict[str, int] = {}
+        self._prepared_images = {}
 
     @staticmethod
     def _default_config() -> dict[str, Any]:
@@ -1442,31 +1481,57 @@ class InfraService:
                 self._update_check_cache[host_id] = {"at": now, "payload": payload}
         return dict(payload)
 
+    def _prepare_shared_image(self, image, report):
+        # Single-flight + 30-second reuse for a batch. Failed pulls are never cached.
+        with self._lock:
+            now = time.monotonic()
+            self._prepared_images = {key: value for key, value in self._prepared_images.items()
+                                     if not value["future"].done() or now-value["at"] < 30}
+            entry = self._prepared_images.get(image)
+            leader = entry is None
+            if leader:
+                entry = {"future": concurrent.futures.Future(), "at": now}
+                self._prepared_images[image] = entry
+        if not leader:
+            report("复用镜像准备结果" if entry["future"].done() else "等待同一镜像拉取完成", None)
+            return entry["future"].result()
+        try:
+            result = self._local_docker().prepare_image(image, report)
+            with self._lock:
+                entry["at"] = time.monotonic()
+                entry["future"].set_result(result)
+            return result
+        except Exception as err:
+            with self._lock:
+                self._prepared_images.pop(image, None)
+                entry["future"].set_exception(err)
+            raise
+
     def submit_container_update(self, host_id: str, container: str, image: str = "") -> dict[str, Any]:
         """拉取新镜像并原地重建容器（本机）；远程主机交给 Compose 或提示手动。"""
         if not DOCKER_TARGET_PATTERN.match(str(container or "")):
             raise InfraError("容器标识格式不正确。", code="invalid_container")
-        inventory = self.docker_inventory(host_id)
-        row = next((item for item in inventory.get("containers") or []
-                    if str(item.get("Names") or item.get("Name") or "").lstrip("/") == container), None)
-        if not row:
-            raise InfraError("没有找到该容器，可能已被删除。", status=404, code="container_not_found")
-        target_image = str(image or row.get("Image") or "").strip()
-        if not DOCKER_TARGET_PATTERN.match(target_image):
+        if not self._is_local_host_id(host_id):
+            raise InfraError("远程主机上的容器请使用所属 Compose 项目的拉取并更新。", code="remote_container_update_unsupported")
+        client = self._local_docker()
+        info = client.inspect_container(container)
+        client.assert_update_supported(info)
+        target_image = str(image or _container_image_ref(info.get("Config") or {})).strip()
+        if not DOCKER_TARGET_PATTERN.fullmatch(target_image):
             raise InfraError("镜像名称格式不正确。", code="invalid_image")
-        if self._is_local_host_id(host_id):
-            client = self._local_docker()
-            client.assert_update_supported(client.inspect_container(container))
-            def callback(report):
-                try:
-                    return self._local_docker().recreate_container(container, target_image, progress=report)
-                finally:
-                    with self._lock:
-                        self._update_revision[host_id] = self._update_revision.get(host_id, 0) + 1
-                        self._update_check_cache.pop(host_id, None)
-                        self._inventory_details_cache.pop(host_id, None)
-        else:
-            raise InfraError("远程主机上的容器请使用所属 Compose 项目的「拉取并更新」，或 SSH 到服务器手动操作。", code="remote_container_update_unsupported")
+        expected_id = str(info.get("Id") or "")
+        if not expected_id:
+            raise InfraError("容器 ID 不可用。", code="container_not_found")
+        container = str(info.get("Name") or container).lstrip("/")
+        def callback(report, prepared):
+            try:
+                return self._local_docker().recreate_container(container, target_image, progress=report,
+                    prepared_image_id=prepared["imageId"], expected_container_id=expected_id)
+            finally:
+                with self._lock:
+                    self._update_revision[host_id] = self._update_revision.get(host_id, 0) + 1
+                    self._update_check_cache.pop(host_id, None)
+                    self._inventory_details_cache.pop(host_id, None)
         return self.operations.submit(
             host_id=host_id,
             action="container_update",
@@ -1474,6 +1539,7 @@ class InfraService:
             description=f"更新容器 {container} → {target_image}",
             callback=callback,
             with_progress=True,
+            prepare=lambda report: self._prepare_shared_image(target_image, report),
         )
 
     def set_restart_policy(self, host_id: str, container: str, policy: str) -> dict[str, Any]:

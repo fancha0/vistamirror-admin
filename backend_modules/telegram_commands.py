@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .outbound_network import open_request
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 import json
@@ -166,7 +168,9 @@ class TelegramCommandService:
         self.store_path = store_path
         self.event_log_path = event_log_path
         self.event_logger = event_logger
-        self.sender = TelegramSender()
+        self.sender = TelegramSender(proxy_resolver=self._telegram_proxy_url)
+        self._receiver_failures: dict[str, tuple[str, float]] = {}
+        self._menu_retry_at = 0.0
         self._stop_event = threading.Event()
         self._wakeup_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -233,6 +237,22 @@ class TelegramCommandService:
     def wakeup(self) -> None:
         self._wakeup_event.set()
 
+    def _telegram_proxy_url(self) -> str:
+        config = _read_store(self.store_path)["notificationConfig"]
+        return str(config.get("channels", {}).get("telegram", {}).get("proxyUrl") or "").strip()
+
+    def _log_receiver_failure(self, stage: str, error: Exception, token: str) -> None:
+        # Errors can include a token-bearing Telegram URL or proxy credentials.
+        message = str(error).replace(token, "[token hidden]") if token else str(error)
+        message = re.sub(r'https?://[^\s]+', '[url hidden]', message)[:500]
+        previous = self._receiver_failures.get(stage)
+        now = time.monotonic()
+        if previous and previous[0] == message and now - previous[1] < 60:
+            return
+        self._receiver_failures[stage] = (message, now)
+        self._log_project_event(level="warning", module="webhook", action="telegram_" + stage + "_failed",
+                                message="Telegram 指令通道异常。", detail={"stage": stage, "error": message})
+
     def _run_loop(self) -> None:
         while not self._stop_event.is_set():
             store = _read_store(self.store_path)
@@ -245,25 +265,32 @@ class TelegramCommandService:
                 self._offset = 0
                 self._last_token = token
                 self._commands_registered_token = ""
+                self._menu_retry_at = 0.0
 
-            if self._commands_registered_token != token:
+            if self._commands_registered_token != token and time.monotonic() >= self._menu_retry_at:
                 try:
                     self.sender.set_my_commands(token=token, commands=COMMAND_MENU)
                     self._commands_registered_token = token
-                except Exception:
-                    self._wait_tick(5.0)
-                    continue
+                except Exception as error:
+                    self._menu_retry_at = time.monotonic() + 60
+                    self._log_receiver_failure("menu_registration", error, token)
 
             try:
                 updates = self.sender.get_updates(token=token, offset=max(1, self._offset + 1), timeout_seconds=20)
-            except Exception:
+            except Exception as error:
+                self._log_receiver_failure("poll", error, token)
                 self._wait_tick(3.0)
                 continue
+            if self._receiver_failures.pop("poll", None):
+                self._log_project_event(module="webhook", action="telegram_poll_recovered", message="Telegram 指令接收已恢复。")
             for update in updates:
                 update_id = int(update.get("update_id") or 0)
                 if update_id > self._offset:
                     self._offset = update_id
-                self._handle_update(update, token)
+                try:
+                    self._handle_update(update, token)
+                except Exception as error:
+                    self._log_receiver_failure("update_handler", error, token)
 
     def _wait_tick(self, seconds: float) -> None:
         self._wakeup_event.wait(timeout=max(0.2, seconds))
@@ -1644,6 +1671,7 @@ class TelegramCommandService:
         if data.startswith("ai_exec:"):
             self._handle_ai_action_callback(
                 data=data,
+                user_id=str((callback.get("from") or {}).get("id") or ""),
                 token=token,
                 callback_id=callback_id,
                 chat_id=str(chat_id) if chat_id not in (None, "") else "",
@@ -1746,10 +1774,38 @@ class TelegramCommandService:
             except Exception:
                 pass
 
-    def _handle_ai_action_callback(self, *, data: str, token: str, callback_id: str, chat_id: str, message_id: int) -> None:
+    def _handle_ai_action_callback(self, *, data: str, token: str, callback_id: str, chat_id: str, message_id: int, user_id: str = "") -> None:
         parts = str(data or "").split(":")
         decision = parts[1] if len(parts) >= 3 else ""
         action_id = parts[2] if len(parts) >= 3 else ""
+        candidate = self._pending_ai_actions.get(action_id)
+        if isinstance(candidate, dict) and candidate.get("type") == "agent_confirmation":
+            if (candidate.get("chatId") != chat_id or
+                (candidate.get("userId") and candidate["userId"] != user_id) or
+                time.time() - float(candidate.get("createdAt") or 0) > 600):
+                self.sender.answer_callback_query(token=token, callback_query_id=callback_id, text="确认已过期或不属于当前用户")
+                return
+            if decision not in {"ok", "cancel"}:
+                return
+            action = self._pending_ai_actions.pop(action_id, None)
+            if action is None:
+                return
+            self.sender.answer_callback_query(token=token, callback_query_id=callback_id, text="已取消" if decision == "cancel" else "已确认，正在执行")
+            if decision == "cancel":
+                self._edit_ai_markdown_message(token=token, chat_id=chat_id, message_id=message_id, title="Agent 已取消", body="没有执行待确认操作。")
+                return
+            self._edit_ai_markdown_message(token=token, chat_id=chat_id, message_id=message_id, title="Agent 正在执行", body="已收到确认，完成后会返回执行结果。")
+            def continue_agent():
+                stop_typing = self._start_typing_indicator(token=token, chat_id=chat_id)
+                try:
+                    reply = action['_agent_confirm']()
+                    self._send_command_reply(token=token, chat_id=chat_id, reply=reply)
+                except Exception:
+                    self._send_command_reply(token=token, chat_id=chat_id, reply="Agent 后续处理异常，请检查日志；已提交的操作不能视为未执行，请勿重复提交。")
+                finally:
+                    stop_typing()
+            threading.Thread(target=continue_agent, name="TelegramAgentConfirm", daemon=True).start()
+            return
         action = self._pending_ai_actions.pop(action_id, None)
         if decision == "cancel":
             try:
@@ -4395,7 +4451,7 @@ class TelegramCommandService:
                 "User-Agent": "VistamirrorAI/1.0",
             },
         )
-        with urllib.request.urlopen(request, timeout=12) as response:
+        with open_request(request, timeout=12, store_path=self.store_path) as response:
             return json.loads(response.read().decode("utf-8", errors="replace"))
 
     @staticmethod

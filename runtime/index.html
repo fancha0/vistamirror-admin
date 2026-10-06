@@ -8,18 +8,24 @@
   <link rel="icon" type="image/svg+xml" href="/assets/branding/favicon.svg?v=20260625-vm-brand">
   <link rel="apple-touch-icon" href="/assets/branding/apple-touch-icon.png?v=20260625-vm-brand">
   <link rel="manifest" href="/manifest.webmanifest?v=20260625-vm-brand">
-  <link rel="stylesheet" href="styles.css?v=20260915-ui-1">
-  <link rel="stylesheet" href="infra.css?v=20260915-ui-1">
-  <link rel="stylesheet" href="auth.css?v=20260915-ui-1">
-  <link rel="stylesheet" href="dashboard.css?v=20260917-header-clean-1">
-  <link rel="stylesheet" href="ui-system.css?v=20260916-global-search-1">
+  <link rel="stylesheet" href="styles.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="infra.css?v=20260930-update-pipeline-1">
+  <link rel="stylesheet" href="auth.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="dashboard.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="ui-system.css?v=20260926-save-1">
   <script src="login-backdrop.js?v=20260828-featured-2" defer></script>
   <script src="/brand-theme.js?v=20260625-vm-brand"></script>
-  <link rel="stylesheet" href="connectivity.css?v=20260916-services-1">
-  <link rel="stylesheet" href="service-settings.css?v=20260916-flat-2">
-  <link rel="stylesheet" href="missing.css?v=20260918-dialog-1">
-  <link rel="stylesheet" href="quality.css?v=20260919-compact-2">
-  <link rel="stylesheet" href="strm-playback.css?v=20260921-logs-4">
+  <link rel="stylesheet" href="connectivity.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="service-settings.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="missing.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="quality.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="content-ranking.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="strm-playback.css?v=20261006-workspace-6">
+  <link rel="stylesheet" href="typography.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="notifications.css?v=20261005-notify-compact-4">
+  <link rel="stylesheet" href="user-center.css?v=20261005-user-compact-4">
+  <link rel="stylesheet" href="docker-ui.css?v=20261005-activity-modal-1">
+  <link rel="stylesheet" href="ai-settings.css?v=20260929-agent-workspace-2">
 </head>
 <body class="auth-pending">
   <section id="admin-auth-loading" class="admin-auth-loading" aria-live="polite">
@@ -786,14 +792,18 @@
       </section>
 
       <section id="view-bot-assistant" class="view-section">
+        <header class="notification-page-head">
+          <div><span class="notification-eyebrow">消息与自动化</span><h2>通知配置</h2><p>让每一次播放与新片入库，都有及时的回应。</p></div>
+          <div class="notification-overview" aria-live="polite"><span>已接入渠道 <strong id="notification-channel-count">0</strong></span><span id="notification-platform-state">读取配置中</span></div>
+        </header>
         <div class="dashboard-grid logs-grid">
           <section class="panel">
             <div class="bot-grid">
               <article class="bot-card bot-card-channel-hub">
                 <div class="panel-head compact">
                   <div>
-                    <h3>通知渠道</h3>
-                    <p class="section-label">添加并配置通知渠道</p>
+                    <span class="notification-step">01 / CHANNELS</span><h3>连接你的通知渠道</h3>
+                    <p class="section-label">选择消息的目的地，点击渠道卡片配置与测试。</p>
                   </div>
                 </div>
                 <div class="notify-channel-hub-shell">
@@ -801,12 +811,12 @@
                   <section id="notify-channel-empty-state" class="notify-channel-empty-state" hidden>
                     <div class="notify-channel-empty-copy">
                       <strong>还没有已接入的通知渠道</strong>
-                      <p>先添加 Telegram 或企业微信，配置完成后卡片会自动收起留在这里。</p>
+                      <p>接入 Telegram 或企业微信，让媒体动态自动送达。</p>
                     </div>
-                    <button id="notify-channel-empty-add" class="primary-btn" type="button">添加通道</button>
+                    <button id="notify-channel-empty-add" class="primary-btn" type="button">添加渠道</button>
                   </section>
                   <div id="notify-channel-toolbar" class="notify-channel-toolbar">
-                    <button id="notify-channel-add-toggle" class="ghost-btn notify-channel-add-btn" type="button" aria-haspopup="menu" aria-expanded="false">＋ 添加通道</button>
+                    <button id="notify-channel-add-toggle" class="ghost-btn notify-channel-add-btn" type="button" aria-haspopup="menu" aria-expanded="false">＋ 添加渠道</button>
                     <div id="notify-channel-add-menu" class="notify-channel-add-menu" role="menu" hidden></div>
                   </div>
                   <p id="bot-feedback" class="hint-text" aria-live="polite"></p>
@@ -828,7 +838,7 @@
                         </div>
                       </div>
                     </div>
-                    <button id="notify-channel-modal-close" class="invite-manage-close-icon" type="button" aria-label="关闭通知渠道配置弹窗">×</button>
+                    <button id="notify-channel-modal-close" class="invite-manage-close-icon" type="button" aria-label="关闭通知渠道配置弹窗"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
                   </div>
                   <div id="notify-channel-modal-content" class="notify-channel-modal-content">
                     <section id="notify-channel-platform-panel" class="notify-channel-platform-panel notify-modal-section" data-notify-modal-section="platform">
@@ -990,20 +1000,25 @@
                     </section>
                   </div>
                   <div class="notify-channel-modal-footer">
+                    <p id="notify-channel-test-feedback" class="notify-channel-test-feedback" role="status" aria-live="polite">测试前会保存当前通知配置，再发送一条测试消息。</p>
                     <button id="notify-channel-modal-test" class="ghost-btn" type="button">测试通知</button>
                     <button id="notify-channel-modal-save" class="primary-btn" type="button">保存</button>
                   </div>
                 </div>
               </div>
 
-              <article class="bot-card bot-card-routes">
+              <nav class="notification-section-nav" aria-label="通知工作区">
+                <div><span class="notification-step">02 / CUSTOMIZE</span><strong>定义通知方式</strong></div>
+                <div class="notification-section-buttons"><button type="button" data-notify-workspace="routes" aria-pressed="true" aria-controls="notification-rules-panel">通知规则</button><button type="button" data-notify-workspace="templates" aria-pressed="false" aria-controls="notification-templates-panel">消息模板</button></div>
+              </nav>
+              <article id="notification-rules-panel" class="bot-card bot-card-routes" data-notify-workspace-panel="routes">
                 <div class="panel-head compact">
                   <div>
-                    <h3>通知类型矩阵</h3>
-                    <p class="section-label">只展示已配置渠道的真实事件路由</p>
+                    <h3>哪些动态值得通知</h3>
+                    <p class="section-label">按渠道选择播放与入库事件，保存后生效。</p>
                   </div>
                   <div class="bot-card-actions">
-                    <button id="notify-routes-save" class="ghost-btn" type="button">保存</button>
+                    <button id="notify-routes-save" class="primary-btn" type="button">保存规则</button>
                   </div>
                 </div>
                 <div id="notify-routes-empty" class="empty-state notify-empty-message" hidden>请先添加并配置至少一个通知渠道，再设置事件路由。</div>
@@ -1034,14 +1049,14 @@
                 </div>
               </article>
 
-              <article class="bot-card bot-card-template bot-card-template-center">
+              <article id="notification-templates-panel" class="bot-card bot-card-template bot-card-template-center" data-notify-workspace-panel="templates" hidden>
                 <div class="panel-head compact">
                   <div>
-                    <h3>模板中心</h3>
-                    <p class="section-label">只编辑已配置渠道的事件模板并实时预览</p>
+                    <h3>让消息更有你的风格</h3>
+                    <p class="section-label">选择事件，编辑通知正文并查看示例效果。</p>
                   </div>
                   <div class="bot-card-actions">
-                    <button id="notify-templates-save" class="ghost-btn" type="button">保存</button>
+                    <button id="notify-templates-save" class="primary-btn" type="button">保存模板</button>
                     <button id="bot-template-reset" class="ghost-btn" type="button">恢复默认模板</button>
                   </div>
                 </div>
@@ -1200,12 +1215,9 @@
         </div>
       </section>
 
-      <section id="view-strm-115" class="view-section">
+      <section id="view-strm-115" class="view-section is-loading" aria-busy="true">
         <div class="strm115-page-shell">
-          <header class="strm115-page-head">
-            <div><p><i aria-hidden="true"></i> VISTAMIRROR / STREAM ENGINE</p><h3>STRM <span>直连工作台</span></h3><span>云端影片，本地片库。让每一次播放直达内容。</span></div>
-            <div class="strm115-head-actions"><span id="strm115-engine-badge" class="strm115-engine-badge">等待配置</span><div class="strm115-commandbar"><button id="strm115-save-btn" type="button">保存配置</button><button id="strm115-sync-btn" class="is-primary" type="button">执行默认同步</button></div></div>
-          </header>
+          <div id="strm115-load-panel" class="strm115-load-panel"><p id="strm115-load-message" role="status" aria-live="polite">正在读取 STRM 配置与同步状态…</p><button id="strm115-load-retry" type="button" hidden>重新读取</button><div class="strm115-loading-overview" aria-hidden="true"></div><div class="strm115-loading-cards" aria-hidden="true"><div></div><div></div></div></div>
           <section class="strm115-overview" aria-label="播放流程与同步概况">
             <div class="strm115-pipeline" aria-label="播放流程示意，不代表连接状态">
               <div class="strm115-pipeline-title"><span>PLAYBACK ROUTE</span><small>播放流程</small></div>
@@ -1229,18 +1241,19 @@
             <div class="strm115-console-head">
               <div>
                 <p>CONFIGURATION</p>
-                <h4 id="strm115-console-title">连接与生成</h4>
+                <div class="strm115-config-title"><h4 id="strm115-console-title">连接与生成</h4><span id="strm115-draft-state" role="status">配置已保存</span></div>
                 <span>扫描网盘目录，生成由 VistaMirror 签名的稳定 STRM 文件。</span>
               </div>
-              <label class="strm115-switch" title="启用 115 STRM">
+              <div class="strm115-service-state"><label class="strm115-switch" title="启用 115 STRM">
                 <input id="strm115-enabled" type="checkbox">
                 <span>启用服务</span>
-              </label>
+              </label><span id="strm115-engine-badge" class="strm115-engine-badge">等待配置</span></div>
             </div>
             <section class="strm115-config-section" aria-label="播放配置">
               <div class="strm115-section-title"><span><b>01</b> 播放地址</span><small>Emby 可访问的直连入口</small></div>
               <div class="strm115-fields">
-              <label class="strm115-field-wide"><span>STRM 播放外部地址</span><input id="strm115-public-base-url" type="url" placeholder="例如 https://strm.example.com（反代到 8099）"></label>
+              <label class="strm115-field-wide"><span>播放服务地址</span><input id="strm115-public-base-url" type="url" placeholder="例如 https://strm.example.com（反代到 8099）"></label>
+              <div class="strm115-field-wide strm115-entry-tools"><a id="strm115-open-emby" target="_blank" rel="noopener noreferrer">打开 Emby ↗</a><button id="strm115-entry-check" type="button">检测入口</button><span id="strm115-entry-result" role="status">网页入口用于浏览媒体库；/d/ 链接用于读取视频。</span></div>
               <label><span>链接格式</span><select id="strm115-link-format"><option value="short_named">短地址 + 原始文件名（推荐）</option><option value="signed">旧版签名链接</option><option value="named">旧版签名链接 + 文件名</option></select></label>
               <label><span>已有文件</span><input value="智能更新：内容相同跳过，地址变更更新" readonly></label>
               <label class="strm115-field-wide"><span>链接示例（非播放地址）</span><input id="strm115-url-example" readonly></label>
@@ -1265,7 +1278,8 @@
               <label><span>定时间隔（小时）</span><input id="strm115-schedule-interval" type="number" min="1" max="168"></label>
               </div>
             </details>
-            <div class="strm115-config-note"><span aria-hidden="true">↗</span> 修改后先保存，再执行同步或播放测试。</div>
+            <p id="strm115-save-feedback" class="strm115-footnote" role="status" aria-live="polite"></p>
+            <div class="strm115-config-footer"><span>修改后先保存，再执行同步或播放测试。</span><div class="strm115-commandbar"><button id="strm115-save-btn" class="is-primary" type="button">保存配置</button></div></div>
           </section>
           <aside class="strm115-operations" aria-label="STRM 操作与状态">
             <section class="strm115-operation-card strm115-playback-test">
@@ -1273,24 +1287,26 @@
               <label for="strm115-test-file">已同步视频（最多 50 项）</label>
               <select id="strm115-test-file"><option value="">请先同步视频</option></select>
               <div class="strm115-commandbar"><button id="strm115-playback-test" class="is-primary" type="button">测试播放链路</button><button id="strm115-reload-samples" type="button">刷新视频列表</button></div>
-              <p id="strm115-test-result" role="status">先保存配置，再测试。服务器读取成功后，仍需在 Emby 验证起播和拖动。</p>
-              <a id="strm115-test-link" hidden target="_blank" rel="noopener noreferrer">打开签名播放地址 ↗</a>
+              <p id="strm115-test-result" role="status"><span>① 地址解析</span><span>② 视频读取</span><span>③ 分段读取</span><small>只读取 1 KiB；起播和拖动仍需在 Emby 验证。</small></p>
+              <a id="strm115-test-link" hidden target="_blank" rel="noopener noreferrer">打开视频链接 ↗</a>
             </section>
             <section class="strm115-operation-card">
               <div class="strm115-section-title"><span>同步与维护</span><small>使用已保存配置</small></div>
             <div class="strm115-commandbar">
-              <button id="strm115-rewrite-links-btn" type="button">更新已生成 STRM</button>
+              <button id="strm115-sync-btn" class="is-primary" type="button">开始同步</button>
+              <button id="strm115-rewrite-links-btn" type="button">更新播放链接</button>
               <button id="strm115-preview-btn" type="button">快速校验</button>
-              <button id="strm115-full-sync-btn" type="button">开始受控全量</button>
-              <button id="strm115-cleanup-preview-btn" type="button">清理预览</button>
-              <button id="strm115-cleanup-confirm-btn" type="button" disabled>确认清理 0 项</button>
+
+
+
               <button id="strm115-emby-refresh-btn" type="button">提交 Emby 刷库</button>
               <button id="strm115-log-btn" type="button">运行日志</button>
-            </div>
+            </div><details class="strm115-maintenance"><summary>高级维护 <small>全量同步与文件清理</small></summary><div class="strm115-commandbar"><button id="strm115-full-sync-btn" type="button">开始受控全量</button><button id="strm115-cleanup-preview-btn" type="button">预览待清理文件</button></div><div id="strm115-cleanup-list" hidden></div><button id="strm115-cleanup-confirm-btn" type="button" disabled>确认清理 0 项</button></details>
             </section>
-            <p id="strm115-rewrite-result" class="strm115-footnote" role="status">切换链接格式后先保存，再点击“更新已生成 STRM”，最后提交 Emby 刷库。无需重扫网盘。</p>
+            <p id="strm115-rewrite-result" class="strm115-footnote" role="status">切换链接格式后先保存，再点击“更新播放链接”，最后提交 Emby 刷库。无需重扫网盘。</p>
             <section class="strm115-operation-card strm115-runtime-card">
               <div class="strm115-section-title"><span>同步回执</span><small>最近一次记录</small></div>
+            <div id="strm115-sync-progress" class="strm115-progress" hidden role="status" aria-live="polite"></div>
             <div class="strm115-monitor">
               <div id="strm115-status" class="strm115-status">等待配置。</div>
               <div class="strm115-log-teaser">同步预览、生成结果与每次播放跳转均会记录。点击“运行日志”查看最近记录。</div>
@@ -1299,6 +1315,7 @@
             <p class="strm115-footnote">播放入口 <code>/d/</code> · 容器端口 <code>8099</code><br>外部地址需映射至播放端口。安全增量会保存断点，下次继续。</p>
           </aside>
           </div>
+          <div id="strm115-floating-save" class="strm115-floating-save" hidden><span>有未保存的修改</span><div class="strm115-commandbar"><button id="strm115-floating-save-btn" class="is-primary" type="button">保存配置</button></div></div>
         </div>
       </section>
 
@@ -1306,7 +1323,7 @@
         <section class="strm115-log-window" role="dialog" aria-modal="true" aria-labelledby="strm115-log-title">
           <header>
             <div>
-              <p>115 / STRM EVENT STREAM</p>
+              <p>115 / STRM 实时日志</p>
               <h3 id="strm115-log-title">运行日志</h3>
               <span>同步、文件生成与播放解析 · 每 2 秒自动更新</span>
             </div>
@@ -1318,9 +1335,10 @@
           </header>
           <div class="strm115-log-toolbar">
             <input id="strm115-log-search" type="search" placeholder="搜索文件名、操作或错误…" aria-label="搜索已载入日志">
-            <select id="strm115-log-level" aria-label="日志级别"><option value="all">全部级别</option><option value="info">INFO 信息</option><option value="warning">WARN 警告</option><option value="error">ERROR 错误</option></select>
+            <select id="strm115-log-level" aria-label="日志级别"><option value="important" selected>重要事件</option><option value="all">全部级别</option><option value="info">INFO 信息</option><option value="warning">WARN 警告</option><option value="error">ERROR 错误</option></select>
             <select id="strm115-log-limit" aria-label="载入条数"><option value="100">100 条</option><option value="500" selected>500 条</option><option value="1000">1000 条</option></select>
             <label><input id="strm115-log-follow" type="checkbox" checked> 自动跟随</label>
+            <label><input id="strm115-log-wrap" type="checkbox" checked> 自动换行</label>
             <button id="strm115-log-pause" type="button" aria-pressed="false">暂停</button>
             <button id="strm115-log-copy" type="button">复制</button>
             <button id="strm115-log-download" type="button">下载</button>
@@ -1810,138 +1828,68 @@
         </div>
       </section>
 
-      <section id="view-ai-config" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
-            <div class="config-shell">
-              <div class="config-main">
-                <div class="config-grid settings-core-grid">
-                  <section class="settings-card settings-card-ai field-span-2">
-                    <div class="settings-card-head">
-                      <div>
-                        <h4>AI 助手</h4>
-                        <p class="toggle-desc">OpenAI 兼容接口，用于 Telegram 媒体问答。</p>
-                      </div>
-                      <button id="ai-test-btn" class="ghost-btn" type="button">测试连接</button>
-                    </div>
-                    <div class="tmdb-switch-row">
-                      <label for="ai-enabled" class="tmdb-switch" aria-label="启用 AI 助手">
-                        <input id="ai-enabled" type="checkbox">
-                        <span class="tmdb-switch-slider"></span>
-                      </label>
-                      <div class="tmdb-switch-copy">
-                        <strong>启用 AI 媒体问答</strong>
-                        <p>私聊可直接提问，群聊使用 /ai 触发。</p>
-                      </div>
-                    </div>
-                    <div class="settings-subgrid">
-                      <label class="field field-span-2">
-                        <span>Base URL</span>
-                        <input id="ai-base-url" type="text" placeholder="例如 https://api.openai.com/v1 或兼容接口地址">
-                      </label>
-                      <label class="field field-span-2">
-                        <span>AI API KEY</span>
-                        <div class="password-field">
-                          <input id="ai-api-key" type="password" placeholder="输入 OpenAI 兼容 API Key">
-                          <button id="ai-api-key-toggle" type="button" class="eye-btn password-toggle" aria-label="显示或隐藏 AI API Key" data-target="ai-api-key" data-open="false">🙈</button>
-                        </div>
-                      </label>
-                      <label class="field">
-                        <span>模型名称</span>
-                        <input id="ai-model" type="text" placeholder="例如 gpt-4o-mini / deepseek-chat">
-                      </label>
-                      <label class="field">
-                        <span>温度</span>
-                        <input id="ai-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.4">
-                      </label>
-                      <label class="field">
-                        <span>最大回复长度</span>
-                        <input id="ai-max-tokens" type="number" min="128" max="4000" step="64" placeholder="800">
-                      </label>
-                      <label class="field">
-                        <span>LLM 最大上下文 Token 数量(K)</span>
-                        <input id="ai-context-tokens-k" type="number" min="4" max="1024" step="4" placeholder="64">
-                      </label>
-                      <p id="ai-feedback" class="tmdb-token-hint field-span-2">AI 未启用，Telegram 不会触发媒体问答。</p>
-                    </div>
-                  </section>
-
-                  <section class="settings-card settings-card-moviepilot field-span-2">
-                    <div class="settings-card-head">
-                      <div>
-                        <h4>MoviePilot</h4>
-                        <p class="toggle-desc">接入 MoviePilot MCP；第三方调用需使用 MoviePilot API Token。</p>
-                      </div>
-                      <button id="moviepilot-test-btn" class="ghost-btn" type="button">测试连接</button>
-                    </div>
-                    <div class="tmdb-switch-row">
-                      <label for="moviepilot-enabled" class="tmdb-switch" aria-label="启用 MoviePilot">
-                        <input id="moviepilot-enabled" type="checkbox">
-                        <span class="tmdb-switch-slider"></span>
-                      </label>
-                      <div class="tmdb-switch-copy">
-                        <strong>启用 MoviePilot 功能</strong>
-                        <p>VistaMirror 会在影视工作台中直接调度 MoviePilot 的订阅、下载和整理能力。</p>
-                      </div>
-                    </div>
-                    <div class="settings-subgrid">
-                      <label class="field field-span-2">
-                        <span>MoviePilot API 地址</span>
-                        <input id="moviepilot-base-url" type="url" placeholder="例如 http://moviepilot:3001 或 https://moviepilot.example.com">
-                      </label>
-                      <label class="field field-span-2">
-                        <span>MoviePilot API Token</span>
-                        <div class="password-field">
-                          <input id="moviepilot-api-token" type="password" placeholder="输入 MoviePilot API Token">
-                          <button id="moviepilot-api-token-toggle" type="button" class="eye-btn password-toggle" aria-label="显示或隐藏 MoviePilot API Token" data-target="moviepilot-api-token" data-open="false">🙈</button>
-                        </div>
-                      </label>
-                      <label class="field">
-                        <span>请求超时（秒）</span>
-                        <input id="moviepilot-timeout-seconds" type="number" min="3" max="60" step="1" placeholder="12">
-                      </label>
-                      <p id="moviepilot-feedback" class="tmdb-token-hint field-span-2">MoviePilot 未启用，AI 不会调用其工具。</p>
-                      <details class="moviepilot-advanced-diagnostics field-span-2">
-                        <summary>高级诊断（只读）</summary>
-                        <p>仅用于检查当前 MoviePilot MCP 已暴露的能力；日常订阅、下载和整理请在 MoviePilot 工作台操作。</p>
-                        <button id="moviepilot-capabilities-btn" class="ghost-btn" type="button">读取已接入能力</button>
-                        <pre id="moviepilot-capabilities-output">尚未读取。</pre>
-                      </details>
-                    </div>
-                  </section>
-
-                  <section class="settings-card field-span-2">
-                    <div class="settings-card-head">
-                      <div>
-                        <h4>本地目录分类</h4>
-                        <p class="toggle-desc">给 AI 目录类查询提供严格本地目录映射，例如“亚洲电影 / 韩影 / 国产动漫”。</p>
-                      </div>
-                    </div>
-                    <div class="settings-subgrid">
-                      <label class="field field-span-2">
-                        <span>本地媒体根目录</span>
-                        <input id="library-directory-root-path" type="text" placeholder="例如 /Volumes/CloudNAS/115/媒体库 或 /mnt/media">
-                      </label>
-                      <label class="field">
-                        <span>目录名称</span>
-                        <input id="library-directory-root-name" type="text" placeholder="默认：本地媒体库">
-                      </label>
-                      <label class="field">
-                        <span>最大扫描层级</span>
-                        <input id="library-directory-max-depth" type="number" min="1" max="8" step="1" placeholder="4">
-                      </label>
-                      <label class="field field-span-2">
-                        <span>分类映射</span>
-                        <textarea id="library-directory-categories" rows="6" placeholder="每行一条：分类名 | 别名1,别名2 | 相对路径&#10;例如：&#10;亚洲电影 | 韩影,日影,韩国电影,日本电影 | 电影/亚洲电影&#10;华语电影 | 国产电影,中文电影 | 电影/华语电影&#10;国产动漫 | 国漫,中国动漫 | 动漫/国产动漫"></textarea>
-                      </label>
-                      <p id="library-directory-feedback" class="tmdb-token-hint field-span-2">未配置本地目录分类时，“亚洲电影 / 韩影 / 国产动漫”会明确提示未配置，不再回退到 Emby 元数据猜测。</p>
-                    </div>
-                  </section>
-                </div>
-              </div>
-            </div>
-          </section>
+      <section id="view-ai-config" class="view-section ai-workspace">
+        <header class="ai-page-head"><div><span class="ai-eyebrow">INTELLIGENCE / CONNECTIONS</span><h2>AI 配置</h2><p>连接模型、接入工具，让媒体问答各就其位。</p></div><span class="ai-protocol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg> <span id="ai-protocol-label">OpenAI 兼容接口</span></span></header>
+        <div class="ai-nav" role="tablist" aria-label="AI 配置分区">
+          <button type="button" role="tab" id="ai-tab-ai" aria-controls="ai-panel-ai" aria-selected="true" data-ai-tab="ai"><span class="ai-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg></span><span><strong>模型连接</strong><small>服务地址 · 密钥 · 模型参数</small></span><span class="ai-state" data-ai-state="ai">读取中</span></button>
+          <button type="button" role="tab" id="ai-tab-mp" aria-controls="ai-panel-mp" aria-selected="false" tabindex="-1" data-ai-tab="mp"><span class="ai-nav-icon">↗</span><span><strong>MoviePilot 工具</strong><small>MCP 连接与能力检查</small></span><span class="ai-state" data-ai-state="mp">读取中</span></button>
+          <button type="button" role="tab" id="ai-tab-directory" aria-controls="ai-panel-directory" aria-selected="false" tabindex="-1" data-ai-tab="directory"><span class="ai-nav-icon">▱</span><span><strong>本地目录</strong><small>媒体路径与分类映射</small></span><span class="ai-state" data-ai-state="directory">读取中</span></button>
         </div>
+        <div class="ai-layout">
+          <div class="ai-panels">
+            <section id="ai-panel-ai" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-ai" data-ai-panel="ai">
+              <header class="ai-card-head"><div><span class="ai-eyebrow">01 / MODEL CONNECTION</span><h3>模型连接</h3><p>选择你的模型服务，保存后用于 Telegram 媒体问答。</p></div></header>
+              <div class="ai-card-body">
+                <div class="ai-toggle"><div><strong>启用 AI 助手</strong><p>私聊直接提问，群聊使用 /ai。关闭时仍可测试模型。</p></div><label class="tmdb-switch"><input id="ai-enabled" type="checkbox" aria-label="启用 AI 助手"><span class="tmdb-switch-slider"></span></label></div>
+                <div class="ai-param-grid ai-two"><label class="field"><span>问答模式</span><select id="ai-agent-enabled"><option value="false">规则问答（现有流程）</option><option value="true">Agent · 多步工具执行</option></select><small>Agent 根据工具结果继续查询，完成后汇总；模型需支持工具调用。</small></label><label class="field"><span>Agent 最多模型轮次</span><input id="ai-agent-max-steps" type="number" min="2" max="10" value="6"><small>默认 6 轮，最多 10 次工具调用。多轮会增加调用费用。</small></label></div>
+<div class="ai-param-grid ai-two"><label class="field"><span>API 协议</span><select id="ai-protocol"><option value="chat">OpenAI · Chat Completions</option><option value="responses">OpenAI · Responses</option><option value="anthropic">Claude · Messages</option><option value="gemini">Gemini · 原生接口</option></select><small>按服务商实际提供的接口选择，不按模型名称猜测。</small></label><label class="field"><span>鉴权方式</span><select id="ai-auth-mode"><option value="auto">按协议自动选择</option><option value="bearer">Authorization: Bearer</option><option value="x-api-key">x-api-key</option><option value="x-goog-api-key">x-goog-api-key</option><option value="none">无鉴权（本地服务）</option></select></label></div><p id="ai-protocol-hint" class="ai-note"></p>
+                <label class="field"><span>接口地址 · Base URL</span><input id="ai-base-url" type="text"  placeholder="https://api.openai.com/v1"><small>填写所选协议的接口根地址，不要填写具体调用方法。</small></label>
+                <label class="field"><span>API Key</span><div class="password-field"><input id="ai-api-key" type="password" autocomplete="new-password" placeholder="输入密钥"><button id="ai-api-key-toggle" type="button" class="eye-btn password-toggle" aria-label="显示或隐藏密钥" data-target="ai-api-key" data-open="false">◉</button></div><small>密钥仅保存在服务器；留空保留现有密钥。</small></label>
+                <div class="ai-model-row"><div class="field"><label for="ai-model">模型 ID</label><div id="ai-model-picker" class="ai-model-picker"><div class="ai-model-input-shell"><svg class="ai-model-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg><input id="ai-model" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ai-model-options" aria-describedby="ai-models-feedback" placeholder="选择或输入模型 ID"><button id="ai-models-btn" class="ai-model-icon-btn" type="button" title="刷新模型列表" aria-label="刷新模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/></svg></button><button id="ai-model-toggle" class="ai-model-icon-btn" type="button" title="展开全部模型" aria-label="展开全部模型" aria-expanded="false" aria-controls="ai-model-options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div><div id="ai-model-menu" class="ai-model-menu" hidden><div id="ai-model-menu-heading" class="ai-model-menu-heading"></div><div id="ai-model-options" role="listbox" aria-label="可用模型"></div><p id="ai-model-empty" class="ai-model-empty" hidden></p></div></div></div></div>
+                <p id="ai-models-feedback" class="ai-note" role="status">支持手动输入；读取列表不会发送对话。</p>
+                <details class="ai-advanced"><summary>高级兼容设置<span>参数 / 流式 / 请求头</span></summary><div class="ai-param-grid ai-two"><label class="field"><span>温度发送方式</span><select id="ai-temperature-mode"><option value="custom">发送自定义温度</option><option value="default">服务商默认（不发送）</option></select></label><label class="field"><span>回复长度发送方式</span><select id="ai-token-limit-mode"><option value="custom">发送自定义上限</option><option value="default">服务商默认（不发送）</option></select></label></div><div class="ai-param-grid">
+                  <label class="field"><span>温度</span><input id="ai-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.4"><small>越低越稳定，越高越发散。</small></label>
+                  <label class="field"><span>最大回复 Token</span><input id="ai-max-tokens" type="number" min="128" max="131072" step="1" placeholder="800"><small>128–131072，实际上限由模型决定。</small></label>
+                  <label class="field"><span>上下文预算（K Token）</span><input id="ai-context-tokens-k" type="number" min="4" max="1024" step="1" placeholder="64"><small>请按模型能力设置，4–1024。</small></label>
+</div><div class="ai-param-grid ai-two"><label class="field"><span>Chat 回复长度参数</span><select id="ai-chat-token-field"><option value="max_tokens">max_tokens（传统兼容接口）</option><option value="max_completion_tokens">max_completion_tokens（新接口）</option></select></label><label class="field"><span>思考深度（OpenAI 协议）</span><select id="ai-reasoning-effort"><option value="default">服务商默认（不发送）</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select><small>只发送所选值，不保证每个模型都支持；原生 Claude/Gemini 使用默认策略。</small></label><label class="field"><span>Telegram 回复方式</span><select id="ai-stream-enabled"><option value="true">流式请求</option><option value="false">普通请求（不使用流式）</option></select></label></div><label class="field ai-header-field"><span>自定义请求头 · JSON</span><textarea id="ai-extra-headers" rows="3" autocomplete="off" spellcheck="false" placeholder='{"User-Agent": "VistaMirror/1.0", "anthropic-version": "2023-06-01"}'></textarea><small id="ai-extra-headers-hint">留空保留已保存的请求头；填写时整体替换。值只保存在服务器。</small></label><label class="ai-clear-headers"><input id="ai-clear-headers" type="checkbox"> 清除已保存的自定义请求头</label></details>
+              </div>
+              <footer class="ai-card-footer"><p id="ai-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="ai">重新读取</button><button class="primary-btn" type="button" data-ai-save="ai">保存模型配置</button></div></footer>
+            </section>
+            <section id="ai-panel-mp" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-mp" data-ai-panel="mp" hidden>
+              <header class="ai-card-head"><div><span class="ai-eyebrow">02 / TOOL CONNECTION</span><h3>MoviePilot 工具</h3><p>独立管理 MCP 连接，修改这里不会覆盖模型配置。</p></div></header>
+              <div class="ai-card-body">
+                <div class="ai-toggle"><div><strong>启用 MoviePilot</strong><p>为影视工作台接入订阅、下载和整理能力。</p></div><label class="tmdb-switch"><input id="moviepilot-enabled" type="checkbox" aria-label="启用 MoviePilot"><span class="tmdb-switch-slider"></span></label></div>
+                <label class="field"><span>MoviePilot API 地址</span><input id="moviepilot-base-url" type="url"  placeholder="http://moviepilot:3001"></label>
+                <label class="field"><span>MoviePilot API Token</span><div class="password-field"><input id="moviepilot-api-token" type="password" autocomplete="new-password" placeholder="输入密钥"><button id="moviepilot-api-token-toggle" type="button" class="eye-btn password-toggle" aria-label="显示或隐藏密钥" data-target="moviepilot-api-token" data-open="false">◉</button></div><small>密钥仅保存在服务器；留空保留现有密钥。</small></label>
+                <label class="field"><span>请求超时（秒）</span><input id="moviepilot-timeout-seconds" type="number" min="3" max="60" step="1" placeholder="12"><small>允许 3–60 秒。</small></label>
+                <details class="ai-advanced"><summary>已接入能力<span>只读诊断</span></summary><p class="ai-note">读取服务器已保存配置所连接的 MCP 工具。</p><button id="moviepilot-capabilities-btn" class="ghost-btn" type="button">读取已接入能力</button><pre id="moviepilot-capabilities-output">尚未读取。</pre></details>
+              </div>
+              <footer class="ai-card-footer"><p id="moviepilot-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="mp">重新读取</button><button class="primary-btn" type="button" data-ai-save="mp">保存工具配置</button></div></footer>
+            </section>
+            <section id="ai-panel-directory" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-directory" data-ai-panel="directory" hidden>
+              <header class="ai-card-head"><div><span class="ai-eyebrow">03 / LOCAL KNOWLEDGE</span><h3>本地目录分类</h3><p>为“韩影、国漫”等查询提供明确的本地目录映射。</p></div></header>
+              <div class="ai-card-body">
+                <p class="ai-info">填写 VistaMirror 容器内可访问的路径。配置保存到服务器，多设备共用。</p>
+                <label class="field"><span>媒体根目录</span><input id="library-directory-root-path" type="text"  placeholder="/mnt/media"><small>留空并保存可移除当前首个根目录；其他根目录保持不变。</small></label>
+                <div class="ai-param-grid ai-two"><label class="field"><span>目录名称</span><input id="library-directory-root-name" type="text"  placeholder="本地媒体库"></label><label class="field"><span>最大扫描层级</span><input id="library-directory-max-depth" type="number" min="1" max="8" step="1" placeholder="4"></label></div>
+                <label class="field"><span>分类映射</span><textarea id="library-directory-categories" rows="6" spellcheck="false" placeholder="亚洲电影 | 韩影,日影 | 电影/亚洲电影&#10;国产动漫 | 国漫 | 动漫/国产动漫"></textarea><small>每行：分类名 | 别名（逗号分隔，可留空） | 相对路径</small></label>
+              </div>
+              <footer class="ai-card-footer"><p id="library-directory-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="directory">重新读取</button><button class="primary-btn" type="button" data-ai-save="directory">保存目录配置</button></div></footer>
+            </section>
+          </div>
+          <aside class="ai-side">
+            <section class="ai-test-card" id="ai-test-card"><span class="ai-eyebrow">CONNECTION CHECK</span><h3>连接实验室</h3><p id="ai-test-description">用当前表单发送一次简短对话，不会保存配置。可能产生少量模型调用费用。</p><div class="ai-test-target"><span>检测目标</span><strong id="ai-test-target">当前模型</strong></div><label class="field ai-test-mode"><span>检测方式</span><select id="ai-test-mode"><option value="text">文字回复</option><option value="stream">流式文字回复</option><option value="tools">Agent 工具调用（两轮）</option></select></label><button id="ai-test-btn" class="primary-btn" type="button">测试模型连接 <span>↗</span></button><button id="moviepilot-test-btn" class="primary-btn" type="button" hidden>测试 MCP 连接 <span>↗</span></button><div id="ai-test-result" class="ai-test-result" data-state="idle" role="status" aria-live="polite"><span class="ai-result-label">等待测试</span><p>保存与测试独立进行，测试通过不代表已保存。</p></div></section>
+            <section class="ai-help-card"><span class="ai-eyebrow">GOOD TO KNOW</span><h4 id="ai-help-title">先连接，再启用</h4><p id="ai-help-text">模型测试只验证当前服务能否返回回复。Telegram 消息、媒体查询及工具调用需要分别验证。</p><div class="ai-help-foot">每个分区独立保存 · 切换保留草稿</div></section>
+          </aside>
+        </div>
+        <section class="ai-agent-lab" aria-labelledby="ai-agent-lab-title">
+          <div><span class="ai-eyebrow">AGENT WORKSPACE</span><h3 id="ai-agent-lab-title">Agent 助手工作台</h3><p>描述你的目标，助手会调用工具、核对结果并继续处理。媒体库扫描、缺集巡检和 Emby 计划任务会先展示操作，确认后执行并继续汇总。同一会话可接着追问。</p></div>
+          <div class="ai-agent-examples"><button type="button" class="ghost-btn" data-agent-example="先检查网络，再查看《沧元图》的缺集情况。">诊断并查缺集</button><button type="button" class="ghost-btn" data-agent-example="列出媒体库和 Emby 计划任务，告诉我当前有哪些正在运行。">查看运行任务</button><button type="button" class="ghost-btn" data-agent-example="请扫描全部媒体库，提交后查询 Emby 任务状态。">扫描并核对状态</button></div>
+          <label class="field"><span>交给 Agent 的任务</span><textarea id="ai-agent-question" maxlength="2000" rows="3" placeholder="先查《仙逆》是否入库，再查缺集和 MoviePilot 订阅情况，告诉我哪些还需要补齐。"></textarea></label>
+          <div class="ai-agent-actions"><button id="ai-agent-run" class="primary-btn" type="button">开始任务</button><button id="ai-agent-stop" class="ghost-btn" type="button" disabled>停止</button><span id="ai-agent-status" role="status">尚未开始 · 会产生模型调用费用</span></div>
+          <div id="ai-agent-approval" class="ai-agent-approval" hidden><strong id="ai-agent-approval-title"></strong><p id="ai-agent-approval-summary"></p><p>确认后只提交一次，并继续调用模型汇总；停止后续步骤不会撤回已提交操作。10 分钟内有效。</p><button id="ai-agent-approve" class="primary-btn" type="button">确认执行并继续</button></div>
+          <ol id="ai-agent-steps" aria-label="工具执行记录"></ol><div id="ai-agent-answer" class="ai-agent-answer" aria-live="polite"></div><details><summary>本会话任务记录（最近一小时）</summary><div id="ai-agent-history" class="ai-agent-history"></div></details>
+        </section>
       </section>
 
       <section id="view-infra-docker" class="view-section infra-view">
@@ -1949,7 +1897,7 @@
           <header class="infra-page-head infra-page-head-row">
             <div class="infra-heading-context">
               <h2>Docker 管理</h2>
-              <label class="infra-host-picker"><span>服务器</span><select id="infra-docker-host-select" class="infra-select" aria-label="选择服务器"></select></label>
+              <label class="infra-host-picker" hidden><span>服务器</span><select id="infra-docker-host-select" class="infra-select" aria-label="选择服务器"></select></label>
             </div>
             <div class="infra-toolbar">
               <button class="infra-btn infra-activity-trigger" type="button" data-infra-action="toggle-docker-activity" aria-controls="infra-docker-activity-drawer" aria-label="查看操作活动">
@@ -2019,13 +1967,13 @@
           </header>
           <div id="infra-docker-detail-content" class="infra-drawer-body"></div>
         </aside>
-        <aside id="infra-docker-activity-drawer" class="infra-side-drawer infra-activity-drawer" aria-label="Docker 操作活动" hidden>
+        <aside id="infra-docker-activity-drawer" class="infra-side-drawer infra-activity-drawer" role="dialog" aria-modal="true" aria-labelledby="infra-activity-title" hidden>
           <header class="infra-drawer-head">
-            <div><span>AUDIT TRAIL</span><h3>操作活动</h3></div>
+            <div><h3 id="infra-activity-title">操作记录</h3><p class="infra-activity-subtitle">追踪 Docker 任务与执行结果</p></div>
             <button class="infra-drawer-close" type="button" data-infra-action="close-docker-drawers" aria-label="关闭活动">×</button>
           </header>
-          <div class="infra-drawer-toolbar"><span id="infra-operation-live" class="infra-live-badge">每 5 秒自动刷新</span></div>
-          <div id="infra-docker-operations" class="infra-operation-table infra-drawer-body"></div>
+          <div class="infra-activity-toolbar"><div class="infra-activity-filters" role="group" aria-label="筛选操作状态"><button type="button" data-activity-filter="all" class="active" aria-pressed="true">全部</button><button type="button" data-activity-filter="active" aria-pressed="false">进行中</button><button type="button" data-activity-filter="success" aria-pressed="false">成功</button><button type="button" data-activity-filter="failed" aria-pressed="false">失败</button></div><input id="infra-activity-search" type="search" placeholder="搜索容器、操作或错误…" aria-label="搜索操作记录"></div>
+          <div id="infra-docker-operations" class="infra-operation-table infra-drawer-body"></div><footer class="infra-activity-footer"><span id="infra-activity-result-count">最近 80 条</span><span id="infra-operation-live" class="infra-live-badge">每 5 秒刷新</span></footer>
         </aside>
       </section>
 
@@ -2506,6 +2454,7 @@
       </div>
 
       <div class="user-config-footer">
+        <p id="uc-config-save-feedback" class="hint-text" role="status" aria-live="polite"></p>
         <button id="uc-user-config-cancel-btn" class="ghost-btn" type="button">取消</button>
         <button id="uc-user-config-save-btn" class="primary-btn" type="button">保存</button>
       </div>
@@ -2580,10 +2529,15 @@
                   </section>
 </div><footer><p data-service-feedback role="status"></p><div><button type="button" data-service-close>取消</button><button type="button" data-service-save>保存</button></div></footer></dialog>
   <script src="missing-detail.js?v=20260918-1"></script>
-  <script src="strm-logs.js?v=20260921-1"></script>
-  <script src="script.js?v=20260919-strm-logs-4"></script>
-  <script src="infra.js?v=20260916-global-search-1"></script>
-  <script src="dashboard.js?v=20260917-header-clean-1"></script>
+  <script src="strm-logs.js?v=20261006-workspace-7"></script>
+  <script src="script.js?v=20261006-strm-workspace-5"></script>
+  <script src="ai-model-picker.js?v=20260927-picker-1"></script>
+  <script src="ai-compatibility.js?v=20260927-agent-1"></script>
+  <script src="ai-settings.js?v=20260928-agent-stream-1"></script>
+  <script src="ai-agent-workspace.js?v=20260929-workspace-4"></script>
+  <script src="infra.js?v=20261005-update-visibility-1"></script>
+  <script src="dashboard.js?v=20260923-library-card-1"></script>
+  <script src="content-ranking.js?v=20260922-1"></script>
   <script>
     (function () {
       var storageKey = "embyPulseConfig";
@@ -2667,6 +2621,6 @@
     })();
   </script>
   <script src="connectivity.js?v=20260916-services-1"></script>
-  <script src="service-settings.js?v=20260916-1"></script>
+  <script src="service-settings.js?v=20260926-save-1"></script>
 </body>
 </html>

@@ -10,8 +10,9 @@ from typing import Any
 
 
 class TelegramSender:
-    def __init__(self) -> None:
+    def __init__(self, *, proxy_resolver=None) -> None:
         self._ssl_ctx = ssl._create_unverified_context()
+        self._proxy_resolver = proxy_resolver
 
     def _api_request_compat(self, *, token: str, method: str, payload: dict[str, Any], proxy_url: str = "") -> dict[str, Any]:
         try:
@@ -38,7 +39,8 @@ class TelegramSender:
             return self.multipart_request(token=token, method=method, fields=fields, files=files)
 
     def _build_opener(self, *, proxy_url: str = "") -> urllib.request.OpenerDirector:
-        proxy_url = str(proxy_url or os.environ.get("TG_PROXY_URL") or "").strip()
+        configured_proxy = self._proxy_resolver() if not proxy_url and self._proxy_resolver else ""
+        proxy_url = str(proxy_url or configured_proxy or os.environ.get("TG_PROXY_URL") or "").strip()
         handlers: list[Any] = [urllib.request.HTTPSHandler(context=self._ssl_ctx)]
         if not proxy_url:
             return urllib.request.build_opener(*handlers)
@@ -67,7 +69,9 @@ class TelegramSender:
         )
         opener = self._build_opener(proxy_url=proxy_url)
         try:
-            with opener.open(request, timeout=20) as response:
+            # Long polling must outlive Telegram's server-side wait.
+            timeout = max(20, min(60, int(payload.get("timeout") or 0)) + 10) if safe_method == "getUpdates" else 20
+            with opener.open(request, timeout=timeout) as response:
                 body = response.read().decode("utf-8", errors="replace")
         except urllib.error.HTTPError as err:
             raw = err.read().decode("utf-8", errors="replace")

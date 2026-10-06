@@ -52,10 +52,16 @@ class Strm115ServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             service = self.make_service(root)
+            events = []
+            service.event_callback = lambda **event: events.append(event)
             result = service.sync()
             self.assertTrue(result["ok"])
             self.assertEqual(result["summary"]["videos"], 2)
             self.assertEqual(result["summary"]["created"], 2)
+            progress = [event["detail"] for event in events if event["action"] == "strm115_progress"]
+            self.assertTrue(progress)
+            self.assertEqual(progress[-1]["videos"], result["summary"]["videos"])
+            self.assertEqual(progress[-1]["remainingDirectories"], 0)
             movie_strm = root / "library" / "Films" / "Movie.strm"
             self.assertTrue(movie_strm.exists())
             content = movie_strm.read_text(encoding="utf-8").strip()
@@ -295,6 +301,17 @@ class Strm115ServiceTests(unittest.TestCase):
         playback_thread = threading.Thread(target=playback.serve_forever, daemon=True)
         playback_thread.start()
         try:
+            import http.client
+            for method in ("GET", "HEAD"):
+                connection = http.client.HTTPConnection("127.0.0.1", playback.server_port, timeout=5)
+                connection.request(method, "/?start=1")
+                redirect = connection.getresponse()
+                self.assertEqual(redirect.status, 302)
+                self.assertEqual(redirect.headers.get("Location"), "/web/index.html?start=1")
+                self.assertEqual(redirect.read(), b"")
+                connection.close()
+            with urlopen(f"http://127.0.0.1:{playback.server_port}/?start=1", timeout=5) as response:
+                self.assertEqual(response.read().decode("utf-8"), "emby:/web/index.html?start=1")
             with urlopen(f"http://127.0.0.1:{playback.server_port}/web/index.html?start=1", timeout=5) as response:
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.headers.get("Set-Cookie"), "emby-session=test; Path=/")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from typing import Any, Callable
+from ..ai_assistant import public_ai_config, merge_ai_draft
 
 
 def handle_bot_config_get(
@@ -155,7 +156,7 @@ def handle_ai_config_get(
         200,
         {
             "ok": True,
-            "aiConfig": ai_config,
+            "aiConfig": public_ai_config(ai_config),
             "envControlledFields": managed,
             "managedByEnv": managed,
         },
@@ -180,6 +181,9 @@ def handle_ai_config_save(
     if payload is None:
         return
 
+    if not isinstance(payload, dict):
+        handler._send_json(400, {"error": "AI 配置必须是对象"})
+        return
     raw_ai_config = payload.get("aiConfig")
     if raw_ai_config is None:
         raw_ai_config = payload
@@ -192,6 +196,7 @@ def handle_ai_config_save(
         current_store = read_store()
         current_config = apply_ai_env_overrides(current_store.get("aiConfig"))
         locked = env_managed_ai_fields()
+    raw_ai_config = merge_ai_draft(current_config, raw_ai_config)
     if locked:
         raw_ai_config = dict(raw_ai_config)
         for field in locked:
@@ -233,7 +238,7 @@ def handle_ai_config_save(
         200,
         {
             "ok": True,
-            "aiConfig": saved_config,
+            "aiConfig": public_ai_config(saved_config),
             "envControlledFields": managed,
             "managedByEnv": managed,
         },

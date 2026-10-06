@@ -14,6 +14,10 @@
     dockerGrouped: false,
     dockerExpanded: new Set(),
     dockerDetail: null,
+    activityFilter: "all",
+    activityQuery: "",
+    activityExpanded: new Set(),
+    activityReturnFocus: null,
     dockerStatsLoading: false,
     dockerStatsError: "",
     dockerStatsCheckedAt: "",
@@ -88,6 +92,15 @@
     return date.toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
   }
 
+  function formatImageCreated(value) {
+    if (value === undefined || value === null || value === "") return "—";
+    const raw = String(value).trim();
+    const timestamp = /^\d{10,13}$/.test(raw) ? Number(raw) * (raw.length <= 10 ? 1000 : 1) : raw;
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return raw;
+    return date.toLocaleString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+
   function metricPercent(value) {
     const parsed = Number.parseFloat(String(value ?? "").replace("%", ""));
     return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 0;
@@ -156,10 +169,51 @@
     return `<div class="infra-operation-item"><i class="infra-status-dot ${esc(status)}"></i><div><strong>${esc(item.description || item.action)}</strong><small>${esc(status === "running" && item.progress?.step ? `${item.progress.step}${item.progress?.percent != null ? ` · ${item.progress.percent}%` : ""}` : item.error || item.target || status)}</small></div><time>${esc(formatTime(item.finishedAt || item.createdAt))}</time></div>`;
   }
 
+  function activityMarkup(item) {
+    const status = String(item.status || "queued");
+    const labels = { queued: "排队中", running: "执行中", success: "已完成", failed: "失败" };
+    const actions = { container_update: "更新容器", restart: "重启容器", start: "启动容器", stop: "停止容器", image_pull: "拉取镜像" };
+    const name = item.target || "未命名任务";
+    const title = actions[item.action] || String(item.description || item.action || "操作记录").split(" → ")[0];
+    const end = item.finishedAt ? Date.parse(item.finishedAt) : Date.now();
+    const duration = Math.max(0, Math.round((end - Date.parse(item.createdAt)) / 1000)) || 0;
+    const elapsed = duration >= 60 ? `${Math.floor(duration / 60)} 分 ${duration % 60} 秒` : `${duration} 秒`;
+    const step = status === "queued" ? "等待前面的任务完成" : item.progress?.step || labels[status] || "状态未知";
+    const percent = Number(item.progress?.percent);
+    const timings = Object.entries(item.progress?.timings || {}).map(([phase, seconds]) => `<li><span>${esc(phase)}</span><b>${esc(Math.max(0, Math.round(Number(seconds) || 0)))} 秒</b></li>`).join("");
+    return `<details class="infra-activity-record" data-activity-record="${esc(item.id)}" ${state.activityExpanded.has(String(item.id)) ? "open" : ""}>
+      <summary><span class="infra-state-pill ${esc(status)}">${esc(labels[status] || "状态未知")}</span><span class="infra-activity-name"><strong>${esc(name)}</strong><small>${esc(["queued", "running"].includes(status) ? `${title} · ${step}` : title)}</small></span><span class="infra-activity-time"><time>${esc(formatTime(item.createdAt))}</time><small>${esc(elapsed)}</small></span><span class="infra-activity-chevron" aria-hidden="true">⌄</span></summary>
+      ${["queued", "running"].includes(status) ? `<div class="infra-activity-progress"><span>${esc(step)}</span>${item.progress?.percent != null && Number.isFinite(percent) ? `<b>${Math.max(0, Math.min(100, percent))}%</b><progress max="100" value="${Math.max(0, Math.min(100, percent))}"></progress>` : `<progress aria-label="执行中"></progress>`}</div>` : ""}
+      <div class="infra-activity-detail"><dl><div><dt>操作详情</dt><dd>${esc(item.description || title)}</dd></div><div><dt>服务器</dt><dd>${esc(hostById(item.hostId)?.name || item.hostId || "—")}</dd></div><div><dt>开始 / 完成</dt><dd>${esc(formatTime(item.startedAt))} / ${esc(formatTime(item.finishedAt))}</dd></div></dl>
+      ${item.error ? `<p class="infra-activity-error">${esc(item.error)}</p>` : ""}${item.result?.warning ? `<p class="infra-activity-warning">${esc(item.result.warning)}</p>` : ""}
+      ${timings ? `<ul class="infra-activity-timings">${timings}</ul>` : ""}
+      <pre class="infra-activity-log">${esc(Array.isArray(item.logs) && item.logs.length ? item.logs.join("\n") : "此记录没有详细执行日志。")}</pre>
+      ${status === "failed" && item.action === "container_update" ? `<button class="infra-btn" type="button" data-infra-action="retry-activity" data-operation-id="${esc(item.id)}">重新更新…</button>` : ""}</div></details>`;
+  }
+
+  function renderActivityRecords(operations) {
+    const root = $("#infra-docker-operations");
+    if (!root) return;
+    const scrollTop = root.scrollTop;
+    const focusId = root.contains(document.activeElement) ? document.activeElement.closest("[data-activity-record]")?.dataset.activityRecord : "";
+    const query = state.activityQuery.trim().toLowerCase();
+    const active = item => ["queued", "running"].includes(String(item.status));
+    const rows = operations.filter(item => (state.activityFilter === "all" || (state.activityFilter === "active" ? active(item) : item.status === state.activityFilter)) && (!query || [item.target, item.description, item.error, hostById(item.hostId)?.name].some(value => String(value || "").toLowerCase().includes(query))));
+    rows.sort((a, b) => Number(active(b)) - Number(active(a)) || (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+    root.innerHTML = rows.length ? rows.map(activityMarkup).join("") : empty(query || state.activityFilter !== "all" ? "没有符合条件的操作记录。" : "暂无操作记录。");
+    root.scrollTop = scrollTop;
+    if (focusId) root.querySelector(`[data-activity-record="${CSS.escape(focusId)}"] > summary`)?.focus({ preventScroll: true });
+    $$("[data-activity-filter]").forEach(button => { const selected = button.dataset.activityFilter === state.activityFilter; button.classList.toggle("active", selected); button.setAttribute("aria-pressed", String(selected)); });
+    const count = $("#infra-activity-result-count");
+    if (count) count.textContent = `显示 ${rows.length} / ${operations.length} 条 · 最近 80 条`;
+    const live = $("#infra-operation-live");
+    if (live) live.textContent = operations.some(active) ? "每 2 秒刷新" : "每 5 秒刷新";
+  }
+
   function renderOperations() {
     const operations = state.summary?.operations || [];
     const docker = $("#infra-docker-operations");
-    if (docker) docker.innerHTML = operations.length ? `<div class="infra-activity-list">${operations.map((item) => operationMarkup(item)).join("")}</div>` : empty("暂无操作记录。");
+    if (docker) renderActivityRecords(operations);
     const activeCount = operations.filter((item) => ["queued", "running"].includes(String(item.status || ""))).length;
     const badge = $("#infra-activity-count");
     if (badge) {
@@ -172,7 +226,12 @@
     operations.forEach((item) => {
       const prev = state.opSeen[item.id];
       if (prev && prev !== item.status && ["success", "failed"].includes(String(item.status)) && item.action === "container_update") {
-        if (item.hostId === state.activeHostId) completedUpdate = true;
+        if (item.hostId === state.activeHostId) {
+          completedUpdate = true;
+          // Retain other containers' checks while the refreshed inventory is loaded.
+          // Failed updates must remain available for retry.
+          if (item.status === "success") delete state.imageUpdates[item.target];
+        }
         toast(item.status === "success" ? `容器 ${item.target} 更新完成。${item.result?.warning || ""}` : `容器 ${item.target} 更新失败：${item.error || "未知错误"}`, item.status === "failed");
       }
       state.opSeen[item.id] = String(item.status || "");
@@ -191,7 +250,9 @@
     }
     scheduleOperationPoll(activeCount > 0);
     if (completedUpdate && activeView() === "infra-docker") {
-      state.imageUpdates = {};
+      // Discard checks started before completion without blanking the update list.
+      state.updateSequence++;
+      state.updateChecking = false;
       loadDockerInventory(true).catch(() => {});
     }
     renderUpdateToolbar();
@@ -234,6 +295,8 @@
     const hosts = state.config?.hosts || [];
     select.innerHTML = hosts.length ? hosts.map((host) => `<option value="${esc(host.id)}" ${host.id === state.activeHostId ? "selected" : ""}>${esc(host.name)} · ${host.authMode === "socket" ? "自动发现" : esc(host.address)}</option>`).join("") : `<option value="">请先添加服务器</option>`;
     select.disabled = !hosts.length;
+    const picker = select.closest(".infra-host-picker");
+    if (picker) picker.hidden = hosts.length <= 1;
   }
 
   function containerStatus(row) {
@@ -589,7 +652,7 @@
     if (!allRows.length) return empty("当前服务器没有镜像，或尚未读取 Docker 数据。");
     if (!rows.length) return empty("没有匹配的镜像。");
     return `<table class="infra-table infra-responsive-table"><thead><tr><th>仓库</th><th>标签</th><th>ID</th><th>大小</th><th>创建时间</th></tr></thead><tbody>${rows.map((row) => `
-      <tr><td><strong>${esc(row.Repository || row.Name || "<none>")}</strong></td><td>${esc(row.Tag || "—")}</td><td><small>${esc(String(row.ID || "").slice(0, 24))}</small></td><td>${esc(row.Size || "—")}</td><td><small>${esc(row.CreatedSince || row.CreatedAt || "—")}</small></td></tr>`).join("")}</tbody></table>`;
+      <tr><td><strong>${esc(row.Repository || row.Name || "<none>")}</strong></td><td>${esc(row.Tag || "—")}</td><td><small>${esc(String(row.ID || "").slice(0, 24))}</small></td><td>${esc(row.Size || "—")}</td><td><small>${esc(formatImageCreated(row.CreatedAt || row.CreatedSince))}</small></td></tr>`).join("")}</tbody></table>`;
   }
 
   function renderDocker() {
@@ -623,6 +686,8 @@
     if (backdrop) backdrop.hidden = true;
     document.body.classList.remove("infra-drawer-open");
     state.dockerDetail = null;
+    state.activityReturnFocus?.focus({ preventScroll: true });
+    state.activityReturnFocus = null;
   }
 
   function showDockerDrawer(id) {
@@ -1195,6 +1260,7 @@
           <span class="infra-update-progress-pct"></span>
         </div>
         <div class="infra-update-progress-bar infra-update-modal-bar"><b class="indeterminate" style="--p:0%"></b></div>
+        <div class="infra-update-metrics" aria-live="polite"></div>
         <pre class="infra-update-log" aria-label="更新日志">等待任务开始…</pre>
         <div class="infra-form-actions">
           <button class="infra-btn" type="button" data-infra-action="close-modal">后台运行</button>
@@ -1215,7 +1281,7 @@
     const stepEl = modal.querySelector(".infra-update-progress-step");
     if (stepEl) {
       stepEl.textContent = queued ? "排队中，等待前面的任务完成…"
-        : done ? (op.result?.warning || "更新完成")
+        : done ? (op.result?.warning || (op.result?.skipped ? "镜像未变化，已跳过重建" : "更新完成"))
         : failed ? `更新失败：${op.error || "未知错误"}`
         : String(op.progress?.step || "执行中…");
       stepEl.classList.toggle("is-failed", failed);
@@ -1223,6 +1289,29 @@
     }
     const pctEl = modal.querySelector(".infra-update-progress-pct");
     if (pctEl) pctEl.textContent = percent === null || percent === undefined ? "" : `${percent}%`;
+    const metricsEl = modal.querySelector(".infra-update-metrics");
+    if (metricsEl) {
+      const seconds = value => `${Math.max(0, Math.round(value || 0))} 秒`;
+      const bytes = value => {
+        const number = Math.max(0, Number(value) || 0);
+        return number >= 1048576 ? `${(number / 1048576).toFixed(1)} MB` : `${(number / 1024).toFixed(1)} KB`;
+      };
+      const now = Date.now();
+      const elapsed = (from, to = now) => Math.max(0, (to - Date.parse(from)) / 1000) || 0;
+      const detail = op.progress?.details || {};
+      const lines = [`总耗时 ${seconds(elapsed(op.createdAt, op.finishedAt ? Date.parse(op.finishedAt) : now))}`];
+      lines.push(`排队 ${seconds(op.queueSeconds ?? (queued ? elapsed(op.createdAt) : elapsed(op.createdAt, Date.parse(op.startedAt))))}`);
+      if (running && op.progress?.phaseStartedAt) lines.push(`当前阶段 ${seconds(elapsed(op.progress.phaseStartedAt))}`);
+      if (detail.downloadTotalBytes) lines.push(`已知镜像层下载 ${bytes(detail.downloadedBytes)} / ${bytes(detail.downloadTotalBytes)} · ${bytes(detail.bytesPerSecond)}/s`);
+      if (detail.extractTotalBytes) lines.push(`已知镜像层解压 ${bytes(detail.extractedBytes)} / ${bytes(detail.extractTotalBytes)}`);
+      if (running && /下载|解压|镜像源|镜像层/.test(op.progress?.step || '') && !/等待|复用/.test(op.progress?.step || '') && elapsed(op.progress?.at) > 90) {
+        lines.push('超过 90 秒没有收到新进度，可能在等待镜像源或磁盘解压；原容器尚未因此停止。');
+      }
+      if (done || failed) {
+        for (const [stage, duration] of Object.entries(op.progress?.timings || {})) lines.push(`${stage} ${seconds(duration)}`);
+      }
+      metricsEl.textContent = lines.join(' · ');
+    }
     const bar = modal.querySelector(".infra-update-modal-bar b");
     if (bar) {
       bar.classList.toggle("indeterminate", percent === null || percent === undefined || queued);
@@ -1284,6 +1373,11 @@
     const toolsMenu = $(".infra-tools-menu");
     if (toolsMenu?.open && (!toolsMenu.contains(event.target) || button)) toolsMenu.open = false;
     if (!button) return;
+    if (button.dataset.activityFilter) {
+      state.activityFilter = button.dataset.activityFilter;
+      renderActivityRecords(state.summary?.operations || []);
+      return;
+    }
     const dockerTab = button.dataset.infraDockerTab;
     if (dockerTab) {
       state.dockerTab = dockerTab;
@@ -1359,8 +1453,19 @@
       else if (action === "toggle-docker-activity") {
         state.dockerDetail = null;
         const drawer = $("#infra-docker-activity-drawer");
-        if (drawer?.hidden) showDockerDrawer("infra-docker-activity-drawer");
+        if (drawer?.hidden) {
+          state.activityReturnFocus = button;
+          renderActivityRecords(state.summary?.operations || []);
+          showDockerDrawer("infra-docker-activity-drawer");
+          $("#infra-activity-search")?.focus();
+          loadOperations().catch(error => toast(error.message, true));
+        }
         else closeDockerDrawers();
+      }
+      else if (action === "retry-activity") {
+        const op = (state.summary?.operations || []).find(item => String(item.id) === button.dataset.operationId);
+        if (!op || op.status !== "failed" || op.action !== "container_update") return;
+        openModal("重新更新容器", "确认操作", `<form id="infra-activity-retry-form" class="infra-form" data-operation-id="${esc(op.id)}"><p class="infra-form-hint">将使用 ${esc(hostById(op.hostId)?.name || op.hostId)} 上容器 ${esc(op.target)} 当前配置的镜像重新更新。更新会短暂停机；原任务中的自定义镜像不会自动沿用。</p><div class="infra-form-actions"><button class="infra-btn" type="button" data-infra-action="close-modal">取消</button><button class="infra-btn infra-btn-primary" type="submit">确认重新更新</button></div></form>`);
       }
       else if (action === "refresh-docker") { button.disabled = true; await loadDockerInventory(true); toast("Docker 数据已刷新。"); }
       else if (action === "add-project") projectForm();
@@ -1402,6 +1507,11 @@
 
   document.addEventListener("toggle", (event) => {
     const details = event.target;
+    if (details.matches?.("[data-activity-record]") && details.isConnected) {
+      const id = details.dataset.activityRecord;
+      if (details.open) state.activityExpanded.add(id); else state.activityExpanded.delete(id);
+      return;
+    }
     if (!details.matches?.("[data-container-settings]") || !details.isConnected) return;
     const key = details.dataset.containerSettings;
     if (details.open) state.dockerExpanded.add(key);
@@ -1438,6 +1548,11 @@
   });
 
   document.addEventListener("input", (event) => {
+    if (event.target.matches("#infra-activity-search")) {
+      state.activityQuery = event.target.value || "";
+      renderActivityRecords(state.summary?.operations || []);
+      return;
+    }
     if (event.target.matches("#infra-docker-search")) {
       state.dockerQuery = event.target.value || "";
       renderDocker();
@@ -1453,6 +1568,21 @@
 
   document.addEventListener("submit", async (event) => {
     const form = event.target;
+    if (form.id === "infra-activity-retry-form") {
+      event.preventDefault();
+      const button = form.querySelector('[type="submit"]');
+      if (button.disabled) return;
+      const op = (state.summary?.operations || []).find(item => String(item.id) === form.dataset.operationId);
+      if (!op || op.status !== "failed" || op.action !== "container_update") return;
+      button.disabled = true;
+      try {
+        const payload = await postAction("/api/infra/containers/update", { hostId: op.hostId, container: op.target }, "更新任务已重新提交。");
+        await loadOperations();
+        const id = String(payload.operation?.id || "");
+        if (id) openUpdateProgressModal(op.target, id); else closeModal();
+      } catch (error) { toast(error.message, true); if (button.isConnected) button.disabled = false; }
+      return;
+    }
     if (!["infra-project-form", "infra-image-form", "infra-update-target-form"].includes(form.id)) return;
     event.preventDefault();
     const submit = form.querySelector("[type=submit]");
@@ -1479,6 +1609,13 @@
     if (event.target.id === "infra-modal") closeModal();
   });
   document.addEventListener("keydown", (event) => {
+    const activity = $("#infra-docker-activity-drawer");
+    if (event.key === "Tab" && activity && !activity.hidden) {
+      const targets = Array.from(activity.querySelectorAll('button:not(:disabled), input, summary, [tabindex="0"]')).filter(node => node.getClientRects().length);
+      const first = targets[0], last = targets[targets.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !activity.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && (document.activeElement === last || !activity.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+    }
     if (event.key === "Enter" && event.target.matches("#infra-log-filter")) {
       event.preventDefault();
       jumpLogMatch(event.shiftKey ? -1 : 1);

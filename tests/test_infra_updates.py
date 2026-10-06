@@ -24,6 +24,7 @@ class RecreateDocker(LocalDockerClient):
                               'IPAddress': '172.16.0.4', 'IPAMConfig': {'IPv4Address': '172.16.0.4'}}}}}
         self.inspect_container = Mock(side_effect=lambda target: copy.deepcopy(self.old))
         self.pull_image_stream = Mock(return_value={'exitCode': 0})
+        self.inspect_image = Mock(return_value={'Id': 'sha256:' + 'b'*64})
         self.container_action = Mock(return_value={'exitCode': 0})
         self.rename_container = Mock()
         self.create_container = Mock(return_value='new-id')

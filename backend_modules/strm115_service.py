@@ -224,6 +224,7 @@ class Strm115Service:
                     self._file_event("STRM 写入失败。", level="error", path=str(relative_path), error=str(exc))
             if page.get("hasMore"):
                 pending.append({"cid": cid, "prefix": prefix, "offset": int(page.get("nextOffset") or offset)})
+            self._emit("strm115_progress", "本批同步进度。", path=prefix or "/", scanned=scanned, videos=videos, created=created, updated=updated, unchanged=unchanged, failed=failed, pages=pages, remainingDirectories=len(pending))
             if pending and request_interval:
                 time.sleep(request_interval)
         complete = not pending
@@ -381,6 +382,7 @@ class Strm115Service:
             raise RuntimeError("请选择已同步的视频，或先执行同步。")
         start = time.monotonic()
         url, _ = self.resolve_playback_url(record, user_agent=user_agent, force=True)
+        resolve_ms = round((time.monotonic() - start) * 1000)
         request = urllib.request.Request(url, headers={"User-Agent": user_agent, "Range": "bytes=0-1023"})
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
@@ -396,6 +398,7 @@ class Strm115Service:
             raise RuntimeError("直链已解析，但视频数据读取失败；请检查播放网络。") from err
         return {"ok": True, "fileName": str(record.get("name") or file_id), "readBytes": len(sample),
                 "rangeSupported": ranged, "elapsedMs": round((time.monotonic() - start) * 1000),
+                "resolveMs": resolve_ms,
                 "message": "服务器已读取视频数据；仍需在 Emby 验证起播和拖动。",
                 "streamUrl": self.signed_stream_url(file_id, suffix=Path(str(record.get("name") or "")).suffix, name=str(record.get("name") or ""))}
 

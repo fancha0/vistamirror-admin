@@ -40,6 +40,21 @@ class AIToolProvider:
         predicates = self._tool_predicates()
         for tool in self.build_tools():
             registry.register_tool(tool, predicate=predicates.get(tool.name))
+        from .ai_network_diagnostics import diagnose_network
+        registry.register(
+            name="diagnose_network", kind="read",
+            description="检查 VistaMirror 服务端到 TMDB、Telegram 和已保存模型服务的 HTTP 连通性、实际代理路由与耗时。用于网络不可达、连接超时的诊断；不调用模型或发送消息，不接受任意 URL，不修改配置。",
+            handler=lambda question: diagnose_network(self.host.platform.read_store(), store_path=self.host.store_path),
+        )
+        registry.register(name="list_server_tasks", kind="read", description="读取 Emby 计划任务的名称、ID、运行状态和进度；用于执行前定位任务与执行后核对状态。",
+            handler=lambda question: [{'id': str(r.get('Id') or ''), 'name': r.get('Name'), 'state': r.get('State'), 'progress': r.get('CurrentProgressPercentage')} for r in self.host.media_service.fetch_scheduled_tasks()])
+        registry.register(name="list_media_libraries", kind="read", description="读取媒体库名称和 ID，定位要扫描的媒体库，避免选择错误目标。",
+            handler=lambda question: self.host.media_service.fetch_emby_libraries())
+        from .ai_docker_tools import query_docker
+        registry.register(name="list_docker_containers", kind="read", description="查询当前 VistaMirror 挂载的本机 Docker 容器名称、状态、端口。question 可包含实际容器名称、运行中或已停止、第2页等；按 nextQuestion 翻页，默认第1页。不操作容器。",
+            handler=lambda question: query_docker(question))
+        registry.register(name="query_docker_resources", kind="read", description="查询本机 Docker 容器当前 CPU、内存采样。可在 question 指定实际容器名称或第2页；每页8个容器，指标缺失不能当作零，单页不代表全机排行。",
+            handler=lambda question: query_docker(question, resources=True))
         return registry
 
     def build_tools(self) -> list[AIToolBase]:

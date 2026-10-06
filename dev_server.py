@@ -40,8 +40,14 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from backend_modules.ranking_window import select_window
 
+from backend_modules.api_handlers.ai_directory_handlers import handle_directory_config
+from backend_modules.ai_agent_jobs import AGENT_JOBS
+from backend_modules.ai_task_agent import AITaskAgent
+from backend_modules.ai_tool_provider import AIToolProvider
 from backend_modules.ai_assistant import (
+    merge_ai_draft, list_ai_models, stream_chat_completion, redact_ai_error,
     apply_ai_env_overrides,
     chat_completion,
     default_ai_config as module_default_ai_config,
@@ -95,7 +101,7 @@ from backend_modules.connectivity_service import targets as connectivity_targets
 from backend_modules.infra_service import InfraError, InfraService, set_registry_urlopen
 from backend_modules.ip_locator import build_ip_display
 from backend_modules.media_identity_service import MediaIdentityService
-from backend_modules.notification_event_factory import PlaybackNotificationEventFactory
+from backend_modules.notification_event_factory import PlaybackNotificationEventFactory, build_playback_image_candidates
 from backend_modules.missing_episode_service import MissingEpisodeService
 from backend_modules.admin_auth_service import AdminAuthService, AuthConfig
 from backend_modules.notification_config import (
@@ -886,19 +892,13 @@ def _network_proxy_url() -> str:
     return str(config.get("proxyUrl") or "").strip()
 
 
+from backend_modules.outbound_network import open_request as _open_outbound, set_proxy_resolver
+
+set_proxy_resolver(_network_proxy_url)
+
+
 def _urlopen_global(request: urllib.request.Request, *, timeout: float, context: ssl.SSLContext | None = None):
-    """urlopen honoring the global network proxy (TMDB and other public Internet calls)."""
-    proxy = _network_proxy_url()
-    handlers: list[Any] = []
-    if context is not None:
-        handlers.append(urllib.request.HTTPSHandler(context=context))
-    if proxy:
-        handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-    if handlers:
-        return urllib.request.build_opener(*handlers).open(request, timeout=timeout)
-    if context is not None:
-        return urllib.request.urlopen(request, context=context, timeout=timeout)
-    return urllib.request.urlopen(request, timeout=timeout)
+    return _open_outbound(request, timeout=timeout, context=context)
 
 
 set_registry_urlopen(_urlopen_global)  # Docker Hub 更新检测走全局代理
@@ -1945,6 +1945,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         if path == "/api/notifications/playback-users":
             self._handle_notifications_playback_users_get()
             return
+        if path == "/api/ai/directory/config":
+            self._handle_ai_directory(False)
+            return
+        if path == "/api/ai/agent/task":
+            self._handle_ai_agent_task("get")
+            return
         if path == "/api/ai/config":
             self._handle_ai_config_get()
             return
@@ -2153,6 +2159,21 @@ class AppHandler(SimpleHTTPRequestHandler):
         if path == "/api/notifications/preview":
             self._handle_notifications_preview()
             return
+        if path == "/api/ai/models":
+            self._handle_ai_config_test(models_only=True)
+            return
+        if path == "/api/ai/directory/config":
+            self._handle_ai_directory(True)
+            return
+        if path == "/api/ai/agent/start":
+            self._handle_ai_agent_task("start")
+            return
+        if path == "/api/ai/agent/confirm":
+            self._handle_ai_agent_task("confirm")
+            return
+        if path == "/api/ai/agent/cancel":
+            self._handle_ai_agent_task("cancel")
+            return
         if path == "/api/ai/config":
             self._handle_ai_config_save()
             return
@@ -2253,6 +2274,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/drive115/strm/playback-test":
             self._handle_strm115_playback_test()
+            return
+        if path == "/api/drive115/strm/entry-check":
+            self._handle_strm115_entry_check()
             return
         if path == "/api/drive115/strm/sync":
             self._handle_strm115_sync()
@@ -3747,11 +3771,79 @@ class AppHandler(SimpleHTTPRequestHandler):
             telegram_wakeup=TELEGRAM_COMMAND_SERVICE.wakeup if TELEGRAM_COMMAND_SERVICE is not None else None,
         )
 
-    def _handle_ai_config_test(self) -> None:
+    def _handle_ai_directory(self, save: bool) -> None:
+        handle_directory_config(self, save=save, lock=STORE_LOCK,
+            read_store=_read_store_unlocked, write_store=_write_store_unlocked,
+            normalize=_normalize_library_directory_config)
+
+    def _handle_ai_agent_task(self, operation):
+        import hashlib
+        from backend_modules.ai_diagnostics import request_diagnostics
+        # Do not store or return cookies; bind jobs to the current browser session.
+        owner = hashlib.sha256((str(self.headers.get("Cookie") or "") + "|" + self._client_ip()).encode()).hexdigest()
+        if operation == "get":
+            payload = {k:v[0] for k,v in urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).items()}
+        else:
+            payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            self._send_json(400, {"ok": False, "error": "请求格式无效"})
+            return
+        try:
+            if operation != "start":
+                if operation == "get" and not payload.get("id"):
+                    self._send_json(200, {"ok": True, "tasks": AGENT_JOBS.list(owner)})
+                    return
+                task = AGENT_JOBS.approve(owner, str(payload.get("id") or "")) if operation == "confirm" else AGENT_JOBS.get(owner, str(payload.get("id") or ""), cancel=operation == "cancel")
+                self._send_json(200, {"ok": True, "task": task})
+                return
+            question = payload.get("question")
+            if not isinstance(question, str) or not 1 <= len(question.strip()) <= 2000:
+                raise ValueError("任务须为 1–2000 字文本")
+            with STORE_LOCK:
+                config = _apply_ai_env_overrides(_read_store_unlocked().get("aiConfig", {}))
+            # Like the connection lab, a trial does not enable the Telegram assistant.
+            config["enabled"] = True
+            config, error = _validate_ai_config(config)
+            if error: raise ValueError(error)
+            service = TELEGRAM_COMMAND_SERVICE
+            if service is None: raise ValueError("工具服务尚未就绪")
+            from backend_modules.ai_agent_operations import AgentOperations
+            from backend_modules.ai_runtime_service import AIRuntimeService
+            key = "web-agent:" + owner
+            runtime = AIRuntimeService(service, conversation_key=key)
+            def finished(outcome):
+                self._log_event(level="warning" if outcome.status == "failed" else "info", module="ai", action="web_ai_agent_finished", message="网页 Agent 执行结束。", detail={**request_diagnostics(config), "status": outcome.status, "steps": outcome.steps, "modelRequests": outcome.model_requests})
+                if outcome.status != "waiting_confirmation":
+                    service._ai_conversations.remember(key, question=question.strip(), answer=outcome.text)
+            def run(cancelled, on_step, task_id):
+                context = runtime.context_service().build_conversation_context() + "\n" + runtime.context_service().build_active_media_context()
+                provider = AIToolProvider(service, conversation_key=key, rich=False)
+                self._log_event(level="info", module="ai", action="web_ai_agent_started", message="网页 Agent 开始执行。", detail=request_diagnostics(config))
+                return AITaskAgent(registry=provider.build_registry(), config=config, proposal=AgentOperations(service).prepare).run(question.strip(), context=context, cancelled=cancelled, on_step=on_step)
+            task_id = AGENT_JOBS.start(owner, run, question=question.strip(), finished=finished)
+            self._send_json(202, {"ok": True, "task": {"id": task_id, "status": "running", "steps": [], "text": ""}})
+        except KeyError:
+            self._send_json(404, {"ok": False, "error": "任务不存在或不属于当前会话"})
+        except ValueError as error:
+            self._send_json(400, {"ok": False, "error": str(error)})
+
+    def _handle_ai_config_test(self, models_only: bool = False) -> None:
+        from backend_modules.ai_diagnostics import request_diagnostics
+        from backend_modules.ai_tool_protocol import test_tool_connection
         payload = self._read_json_body()
         if payload is None:
             return
         raw_ai_config = payload.get("aiConfig") if isinstance(payload, dict) else payload
+        if not isinstance(raw_ai_config, dict):
+            self._send_json(400, {"ok": False, "error": "AI 配置必须是对象"})
+            return
+        with STORE_LOCK:
+            current = _apply_ai_env_overrides(_read_store_unlocked().get("aiConfig"))
+        raw_ai_config = merge_ai_draft(current, raw_ai_config)
+        # A connection check must not require enabling the Telegram assistant.
+        raw_ai_config["enabled"] = True
+        if models_only:
+            raw_ai_config["model"] = raw_ai_config.get("model") or "model-list"
         ai_config, error = _validate_ai_config(raw_ai_config)
         if error:
             self._send_json(400, {"ok": False, "error": error})
@@ -3760,8 +3852,16 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "AI 配置无效"})
             return
         try:
-            started = time.time()
-            answer = chat_completion(
+            if models_only:
+                self._send_json(200, {"ok": True, "models": list_ai_models(ai_config)})
+                return
+            started = time.monotonic()
+            test_mode = payload.get("testMode") if payload.get("testMode") in {"stream", "tools"} else "text"
+            if test_mode != "tools":
+                ai_config["streamEnabled"] = test_mode == "stream"
+            self._log_event(level="info", module="ai", action="ai_config_test_started", message="AI 连接测试开始。", detail={**request_diagnostics(ai_config), "testMode": test_mode})
+            completion = stream_chat_completion if test_mode == "stream" else chat_completion
+            answer = test_tool_connection(ai_config) if test_mode == "tools" else completion(
                 config=ai_config,
                 messages=[
                     {"role": "system", "content": "你是连接测试助手。只回复“连接成功”。"},
@@ -3769,14 +3869,17 @@ class AppHandler(SimpleHTTPRequestHandler):
                 ],
                 timeout_seconds=20,
             )
-            elapsed_ms = int((time.time() - started) * 1000)
+            if test_mode == "stream":
+                answer = "".join(answer)
+            elapsed_ms = int((time.monotonic() - started) * 1000)
         except Exception as err:
+            err = RuntimeError(redact_ai_error(err, ai_config))
             self._log_event(
                 level="warning",
                 module="system",
                 action="ai_config_test_failed",
                 message="AI 助手连接测试失败。",
-                detail={"model": str(ai_config.get("model") or ""), "error": str(err)},
+                detail={**request_diagnostics(ai_config), "error": str(err)},
             )
             self._send_json(502, {"ok": False, "error": str(err)})
             return
@@ -3791,7 +3894,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         )
         self._send_json(
             200,
-            {"ok": True, "message": "AI 连接测试成功", "sample": self._shorten(answer, limit=80), "elapsedMs": elapsed_ms},
+            {"ok": True, "message": "AI 连接测试成功", "sample": self._shorten(answer, limit=80), "elapsedMs": elapsed_ms, "testMode": test_mode, "protocol": ai_config.get("protocol", "chat")},
         )
 
     def _handle_moviepilot_config_get(self) -> None:
@@ -3953,6 +4056,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             saved_config = _read_store_unlocked().get("moviePilotConfig")
         candidate = merge_moviepilot_config_for_save(saved_config, raw_config)
         effective_config = _apply_moviepilot_env_overrides(candidate)
+        effective_config["enabled"] = True
         config, error = _validate_moviepilot_config(effective_config)
         if error:
             self._send_json(400, {"ok": False, "error": error})
@@ -5062,6 +5166,25 @@ class AppHandler(SimpleHTTPRequestHandler):
         )
         service = Strm115Service(config=saved, index_path=STRM115_INDEX_FILE, drive=self._drive115_service_from_store(), event_callback=_write_strm_event)
         self._send_json(200, {"ok": True, "strm115Config": public_strm115_config(saved), "status": service.status(), "samples": service.playback_samples()})
+
+    def _handle_strm115_entry_check(self) -> None:
+        if self._read_json_body() is None:
+            return
+        with STRM115_LOCK:
+            base = str(_read_strm115_config_unlocked().get("publicBaseUrl") or "").rstrip("/")
+        if not base.startswith(("http://", "https://")):
+            self._send_json(400, {"ok": False, "error": "请先保存有效的播放服务地址。"})
+            return
+        started = time.monotonic()
+        try:
+            with urllib.request.urlopen(base + "/System/Info/Public", timeout=8) as response:
+                info = json.loads(response.read(65536))
+            if not isinstance(info, dict) or not info.get("Version") or not info.get("Id"):
+                raise RuntimeError("此入口未返回 Emby 服务信息，请检查端口与反代目标。")
+        except Exception as err:
+            self._send_json(502, {"ok": False, "error": "播放入口检测失败：" + str(err)[:200]})
+            return
+        self._send_json(200, {"ok": True, "version": str(info["Version"]), "elapsedMs": round((time.monotonic() - started) * 1000)})
 
     def _handle_strm115_playback_test(self) -> None:
         payload = self._read_json_body()
@@ -6319,6 +6442,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         if sort_by not in {"playCount", "duration"}:
             sort_by = "playCount"
         scope = first("scope", "all") or "all"
+        period = first("period", "all")
+        if period not in {"all", "7d", "30d", "year"}:
+            period = "all"
         try:
             limit = int(first("limit", "50") or "50")
         except Exception:
@@ -6337,14 +6463,16 @@ class AppHandler(SimpleHTTPRequestHandler):
             "limit": limit,
             "ttlSeconds": ttl_seconds,
             "forceRefresh": force_refresh,
+            "period": period,
         }
 
     def _build_annual_ranking_cache_key(self, *, emby_config: dict[str, Any], options: dict[str, Any]) -> str:
         server_url = str(emby_config.get("serverUrl") or "").strip().rstrip("/").lower()
         raw = json.dumps(
             {
-                "version": 4,
+                "version": 5,
                 "server": server_url,
+                "period": options.get("period", "all"),
                 "category": options.get("category"),
                 "sortBy": options.get("sortBy"),
                 "scope": options.get("scope"),
@@ -6359,8 +6487,10 @@ class AppHandler(SimpleHTTPRequestHandler):
         logs = self._fetch_annual_activity_logs(api_base=api_base, api_key=api_key, max_count=2000, chunk=200)
         debug = self._annual_init_debug(logs)
         events = self._normalize_annual_playback_events(logs, debug=debug)
-        self._annual_resolve_event_item_ids_by_title(api_base=api_base, api_key=api_key, events=events, debug=debug)
+        recognized_count = len(events)
         scope_options = self._build_annual_scope_options(events)
+        events, coverage = select_window(events, logs, options.get("period", "all"))
+        self._annual_resolve_event_item_ids_by_title(api_base=api_base, api_key=api_key, events=events, debug=debug)
         requested_scope = str(options.get("scope") or "all")
         if not any(option.get("value") == requested_scope for option in scope_options):
             requested_scope = "all"
@@ -6395,7 +6525,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         matched_count = len(events)
         raw_count = len(logs)
         warning = ""
-        if raw_count > 0 and matched_count == 0:
+        if raw_count > 0 and recognized_count == 0:
             warning = "已获取到 Emby 活动日志，但没有识别到播放事件，请检查日志语言、关键词规则、时间范围或 ItemId 字段。"
         debug["rawLogCount"] = raw_count
         debug["matchedEventCount"] = matched_count
@@ -6415,6 +6545,14 @@ class AppHandler(SimpleHTTPRequestHandler):
             "viewCount": max(0, len(scope_options) - 1),
             "scopeOptions": scope_options,
             "items": items[:limit],
+            "period": options.get("period", "all"),
+            "coverage": coverage,
+            "summary": {
+                "itemCount": len(items),
+                "playCount": sum(int(item.get("playCount") or 0) for item in items),
+                "durationMinutes": sum(float(item.get("duration") or 0) for item in items),
+                "estimatedPlayCount": sum(int(item.get("estimatedPlayCount") or 0) for item in items),
+            },
             "warning": warning,
             "debug": debug,
         }
@@ -7068,14 +7206,20 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "overview": str(aggregate.get("overview") or ""),
                     "imageTag": str(aggregate.get("imageTag") or ""),
                     "imageUrl": str(aggregate.get("imageUrl") or ""),
+                    "imageSource": aggregate.get("imageSource", ""),
+                    "imageItemId": aggregate.get("imageItemId", ""),
+                    "imageCandidateCount": aggregate.get("imageCandidateCount", 0),
                     "playCount": 0,
                     "duration": 0,
                     "totalDurationMinutes": 0,
+                    "estimatedPlayCount": 0,
                     "lastPlayed": "",
                 }
             current["playCount"] = int(current.get("playCount") or 0) + 1
             fallback_minutes = self._annual_runtime_minutes(detail.get("RunTimeTicks")) if detail else 0
             minutes = int(event.get("durationMin") or 0) or fallback_minutes
+            if not int(event.get("durationMin") or 0) and fallback_minutes:
+                current["estimatedPlayCount"] += 1
             current["duration"] = int(current.get("duration") or 0) + max(0, minutes)
             current["totalDurationMinutes"] = current["duration"]
             if self._annual_datetime_ts(str(event.get("playedAt") or "")) >= self._annual_datetime_ts(str(current.get("lastPlayed") or "")):
@@ -7120,7 +7264,9 @@ class AppHandler(SimpleHTTPRequestHandler):
         ).strip()
         year = self._annual_item_year(aggregate_detail) or self._annual_item_year(detail)
         overview = str(aggregate_detail.get("Overview") or detail.get("Overview") or "").strip()
-        image_item_id, image_tag = self._annual_primary_image_source(aggregate_detail, detail, aggregate_id)
+        image_candidates = self._annual_primary_image_candidates(aggregate_detail, detail, aggregate_id)
+        selected_image = image_candidates[0] if image_candidates else {}
+        image_item_id, image_tag = selected_image.get("itemId", ""), selected_image.get("tag", "")
         image_url = self._annual_primary_image_url(
             api_base=api_base,
             api_key=api_key,
@@ -7137,26 +7283,22 @@ class AppHandler(SimpleHTTPRequestHandler):
             "overview": overview,
             "imageTag": image_tag,
             "imageUrl": image_url,
+            "imageSource": selected_image.get("source", ""),
+            "imageItemId": image_item_id,
+            "imageCandidateCount": len(image_candidates),
         }
 
-    def _annual_primary_image_source(
-        self,
-        aggregate_detail: dict[str, Any],
-        fallback_detail: dict[str, Any],
-        aggregate_id: str,
-    ) -> tuple[str, str]:
-        for detail in (aggregate_detail, fallback_detail):
-            item_id = str(detail.get("Id") or "").strip()
-            image_tags = detail.get("ImageTags") if isinstance(detail.get("ImageTags"), dict) else {}
-            primary_tag = str(image_tags.get("Primary") or "").strip()
-            if item_id and primary_tag:
-                return item_id, primary_tag
-            primary_image_item_id = str(detail.get("PrimaryImageItemId") or "").strip()
-            if primary_image_item_id:
-                return primary_image_item_id, primary_tag
-            if item_id:
-                return item_id, primary_tag
-        return str(aggregate_id or "").strip(), ""
+    def _annual_primary_image_candidates(self, aggregate_detail, fallback_detail, aggregate_id):
+        # Rankings and playback notifications share the same primary-poster order.
+        is_episode = str(fallback_detail.get("Type") or "").lower() == "episode"
+        detail = fallback_detail if is_episode else aggregate_detail
+        detail = dict(detail or {})
+        detail.setdefault("Id", aggregate_id)
+        series = aggregate_detail if str(aggregate_detail.get("Type") or "").lower() == "series" else {}
+        return build_playback_image_candidates(
+            payload={}, item_detail=detail, series_detail=series,
+            item_id=str(detail.get("Id") or aggregate_id), pick_first_value=self._pick_first_value,
+        )
 
     def _annual_primary_image_url(self, *, api_base: str, api_key: str, item_id: str, image_tag: str = "", max_width: int = 420) -> str:
         safe_item_id = str(item_id or "").strip()
@@ -9021,6 +9163,18 @@ class StrmPlaybackHandler(AppHandler):
 
     def _handle_request(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
+        # Emby's Web assets are relative to /web/. Returning its index HTML at
+        # / (urllib follows the upstream redirect) makes those assets hit 404.
+        if parsed.path == "/" and self.command in {"GET", "HEAD"}:
+            location = "/web/index.html"
+            if parsed.query:
+                location += "?" + parsed.query
+            self.send_response(302)
+            self.send_header("Location", location)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if parsed.path.startswith("/d/"):
             if self.command not in {"GET", "HEAD"}:
                 self._send_web_proxy_error(405, "STRM 签名链接仅支持 GET 或 HEAD。")
