@@ -7,12 +7,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import urlopen
 
 from backend_modules.project_event_logger import append_project_event, read_project_events
-from backend_modules.strm115_service import Strm115Service
+from backend_modules.strm115_service import PlaybackAccessError, Strm115Service
 import dev_server
 
 
 class FakeDrive:
     def __init__(self):
+        self.cookie = "test-cookie"
         self.pages = {
             "99": [{"id": "films", "name": "Films", "isDir": True}, {"id": "shows", "name": "Shows", "isDir": True}],
             "films": [{"id": "movie-1", "name": "Movie.mkv", "pickCode": "pick-1", "sha1": "a1", "size": 10}, {"id": "text-1", "name": "readme.txt", "pickCode": "pick-2", "sha1": "a2", "size": 3}],
@@ -35,6 +36,9 @@ class FakeDrive:
 
 
 class Strm115ServiceTests(unittest.TestCase):
+    def setUp(self):
+        Strm115Service._playback_cache.clear()
+
     def make_service(self, root):
         return Strm115Service(
             {
@@ -62,6 +66,10 @@ class Strm115ServiceTests(unittest.TestCase):
             self.assertTrue(progress)
             self.assertEqual(progress[-1]["videos"], result["summary"]["videos"])
             self.assertEqual(progress[-1]["remainingDirectories"], 0)
+            self.assertGreaterEqual(progress[-1]["elapsedMs"], 0)
+            scans = [event["detail"] for event in events if event["action"] == "strm115_scan"]
+            self.assertGreaterEqual(scans[0]["remainingDirectories"], 1)
+            self.assertIn("scanned", scans[0])
             movie_strm = root / "library" / "Films" / "Movie.strm"
             self.assertTrue(movie_strm.exists())
             content = movie_strm.read_text(encoding="utf-8").strip()
@@ -180,6 +188,112 @@ class Strm115ServiceTests(unittest.TestCase):
             self.assertFalse(service.resolve_playback_url(record, user_agent="A", force=True)[1])
             self.assertEqual(len(calls), 4)
 
+    def test_redirect_validation_reads_only_one_byte_with_same_agent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            reads = []
+            class Response:
+                status = 206
+                headers = {"Content-Type": "application/octet-stream"}
+                def read(self, size): reads.append(size); return b"x"
+                def __enter__(self): return self
+                def __exit__(self, *args): pass
+            with patch("backend_modules.strm115_service.urllib.request.urlopen", return_value=Response()) as request:
+                service._check_playback_access("https://cdn.example/video", "Emby")
+            self.assertEqual(reads, [1])
+            self.assertEqual(request.call_args.args[0].get_header("Range"), "bytes=0-0")
+            self.assertEqual(request.call_args.args[0].get_header("User-agent"), "Emby")
+            self.assertEqual(request.call_args.kwargs["timeout"], 6)
+
+    def test_rejected_cached_url_is_evicted_and_renewed_once(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            events = []
+            service.event_callback = lambda **event: events.append(event)
+            record = {"pickCode": "renew", "name": "movie"}
+            with patch.object(service.drive, "resolve_download_url", side_effect=["https://cdn.example/old", "https://cdn.example/new"], create=True) as resolve:
+                service.resolve_playback_url(record, user_agent="Emby")
+                with patch.object(service, "_check_playback_access", side_effect=[PlaybackAccessError("HTTP 403", upstream_status=403), None]) as check:
+                    self.assertEqual(service.resolve_verified_playback_url(record, user_agent="Emby"), ("https://cdn.example/new", False))
+                self.assertEqual(resolve.call_count, 2)
+                self.assertEqual(check.call_count, 2)
+                self.assertEqual(resolve.call_args.kwargs["timeout"], 6)
+            self.assertIn("strm115_resolve_retry", [event["action"] for event in events])
+            self.assertIn("strm115_resolve_verified", [event["action"] for event in events])
+
+    def test_redirect_validation_classifies_cdn_rejection_and_html(self):
+        import urllib.error
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            denied = urllib.error.HTTPError("https://cdn.example/video?secret=test", 403, "Forbidden", {}, None)
+            with patch("backend_modules.strm115_service.urllib.request.urlopen", side_effect=denied):
+                with self.assertRaises(PlaybackAccessError) as raised:
+                    service._check_playback_access("https://cdn.example/video", "Emby")
+                self.assertEqual(raised.exception.upstream_status, 403)
+                self.assertNotIn("secret", str(raised.exception))
+            class Html:
+                status = 200
+                headers = {"Content-Type": "text/html"}
+                def read(self, size): raise AssertionError("HTML must not be accepted as video")
+                def __enter__(self): return self
+                def __exit__(self, *args): pass
+            with patch("backend_modules.strm115_service.urllib.request.urlopen", return_value=Html()):
+                with self.assertRaises(PlaybackAccessError) as raised:
+                    service._check_playback_access("https://cdn.example/video", "Emby")
+                self.assertTrue(raised.exception.invalid_content)
+
+    def test_persistent_rejection_stops_after_one_renewal_and_does_not_cache_bad_url(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            record = {"pickCode": "denied"}
+            with patch.object(service.drive, "resolve_download_url", return_value="https://cdn.example/bad", create=True) as resolve, patch.object(service, "_check_playback_access", side_effect=PlaybackAccessError("HTTP 403", upstream_status=403)) as check:
+                with self.assertRaises(PlaybackAccessError):
+                    service.resolve_verified_playback_url(record, user_agent="Emby")
+                self.assertEqual(resolve.call_count, 2)
+                self.assertEqual(check.call_count, 2)
+            self.assertNotIn(service._playback_cache_key("denied", "Emby"), service._playback_cache)
+
+    def test_network_timeout_does_not_start_another_download_api_request(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            with patch.object(service.drive, "resolve_download_url", return_value="https://cdn.example/video", create=True) as resolve, patch.object(service, "_check_playback_access", side_effect=PlaybackAccessError("连接超时")):
+                with self.assertRaises(PlaybackAccessError):
+                    service.resolve_verified_playback_url({"pickCode": "timeout"}, user_agent="Emby")
+                self.assertEqual(resolve.call_count, 1)
+            self.assertFalse(service._playback_cache)
+
+    def test_short_validation_window_rechecks_cached_url_without_resolving_again(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            record = {"pickCode": "window"}
+            with patch.object(service.drive, "resolve_download_url", return_value="https://cdn.example/video", create=True) as resolve, patch.object(service, "_check_playback_access") as check, patch("backend_modules.strm115_service.time.monotonic", return_value=100) as clock:
+                service.resolve_verified_playback_url(record, user_agent="Emby")
+                service.resolve_verified_playback_url(record, user_agent="Emby")
+                self.assertEqual(check.call_count, 1)
+                clock.return_value = 106
+                service.resolve_verified_playback_url(record, user_agent="Emby")
+                self.assertEqual(check.call_count, 2)
+                self.assertEqual(resolve.call_count, 1)
+
+    def test_concurrent_requests_share_one_download_resolution_and_validation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            record = {"pickCode": "parallel"}
+            entered, release = threading.Event(), threading.Event()
+            def check(*args):
+                entered.set()
+                self.assertTrue(release.wait(2))
+            with patch.object(service.drive, "resolve_download_url", return_value="https://cdn.example/video", create=True) as resolve, patch.object(service, "_check_playback_access", side_effect=check) as validate, ThreadPoolExecutor(max_workers=2) as pool:
+                first = pool.submit(service.resolve_verified_playback_url, record, user_agent="Emby")
+                self.assertTrue(entered.wait(2))
+                second = pool.submit(service.resolve_verified_playback_url, record, user_agent="Emby")
+                release.set()
+                self.assertEqual(first.result(2)[0], "https://cdn.example/video")
+                self.assertEqual(second.result(2)[0], "https://cdn.example/video")
+                self.assertEqual(resolve.call_count, 1)
+                self.assertEqual(validate.call_count, 1)
+
     def test_playback_probe_reads_only_one_kib_and_reports_range(self):
         with tempfile.TemporaryDirectory() as temporary:
             service = self.make_service(Path(temporary))
@@ -197,6 +311,19 @@ class Strm115ServiceTests(unittest.TestCase):
             self.assertEqual(reads, [1024])
             self.assertTrue(result["rangeSupported"])
             self.assertNotIn("cdn.example", result["streamUrl"])
+
+    def test_playback_failure_identifies_resolution_or_read_stage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            service.sync()
+            with patch.object(service, "resolve_playback_url", side_effect=RuntimeError("登录失效")):
+                with self.assertRaises(RuntimeError) as caught:
+                    service.test_playback("movie-1")
+                self.assertEqual(caught.exception.test_stage, "resolve")
+            with patch.object(service, "resolve_playback_url", return_value=("https://cdn.example/video", False)), patch("backend_modules.strm115_service.urllib.request.urlopen", side_effect=TimeoutError("read timeout")):
+                with self.assertRaises(RuntimeError) as caught:
+                    service.test_playback("movie-1")
+                self.assertEqual(caught.exception.test_stage, "read")
 
     def test_rejects_bad_signature_and_root_output(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -243,7 +370,7 @@ class Strm115ServiceTests(unittest.TestCase):
             def resolve(record, *, user_agent="", force=False):
                 agents.append(user_agent)
                 return "https://cdn.example/video.mkv", False
-            service.resolve_playback_url = resolve
+            service.resolve_verified_playback_url = resolve
             class Handler(dev_server.StrmPlaybackHandler):
                 def _strm115_service(self): return service
                 def _log_event(self, **kwargs): pass
@@ -275,6 +402,35 @@ class Strm115ServiceTests(unittest.TestCase):
         self.assertEqual("https://media.example.test", dev_server._normalize_emby_web_proxy_base("https://media.example.test/"))
         self.assertEqual("https://proxy.example.test/media", dev_server._normalize_emby_web_proxy_base("https://proxy.example.test/media/emby"))
         self.assertEqual("", dev_server._normalize_emby_web_proxy_base("emby:8096"))
+
+    def test_unreadable_video_returns_502_instead_of_success_redirect(self):
+        import json
+        import urllib.error
+        with tempfile.TemporaryDirectory() as temporary:
+            service = self.make_service(Path(temporary))
+            service.sync()
+            events = []
+            class Handler(dev_server.StrmPlaybackHandler):
+                def _strm115_service(self): return service
+                def _log_event(self, **kwargs): events.append(kwargs)
+                def log_message(self, *args): pass
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            suffix = service.signed_stream_url("movie-1").split("/d/", 1)[1]
+            try:
+                with patch.object(service, "resolve_verified_playback_url", side_effect=PlaybackAccessError("115 视频读取返回 HTTP 403。", upstream_status=403)):
+                    with self.assertRaises(urllib.error.HTTPError) as raised:
+                        urlopen(f"http://127.0.0.1:{server.server_port}/d/{suffix}", timeout=3)
+                    response = raised.exception
+                    self.assertEqual(response.code, 502)
+                    self.assertIsNone(response.headers.get("Location"))
+                    self.assertEqual(json.loads(response.read())["testStage"], "read")
+                    response.close()
+                self.assertEqual(events[-1]["action"], "strm115_playback_read_failed")
+                self.assertEqual(events[-1]["detail"]["upstreamStatus"], 403)
+            finally:
+                server.shutdown(); server.server_close(); thread.join()
 
     def test_dedicated_playback_port_proxies_emby_web_root(self):
         class UpstreamHandler(BaseHTTPRequestHandler):

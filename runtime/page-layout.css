@@ -1,0 +1,77 @@
+/* One page title in navigation; each workspace keeps its own business actions. */
+body.vistamirror-fig1-skin .main-content > .topbar { display:none !important; }
+body.vistamirror-fig1-skin .navbar-page { display:flex; align-items:center; gap:10px; flex:1 1 auto; min-width:0; padding-left:4px; }
+body.vistamirror-fig1-skin .navbar-page h1 { margin:0; color:#25334a; font:600 15px/1.4 var(--vm-font-sans); letter-spacing:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+body.vistamirror-fig1-skin .navbar-page-icon { display:flex; align-items:center; color:#3e80ff; flex-shrink:0; }
+body.vistamirror-fig1-skin .navbar-page-icon .navigation-line-icon { width:21px; height:21px; }
+body.vistamirror-fig1-skin .navbar-mobile-brand { display:none !important; }
+body.vistamirror-fig1-skin .main-content > .view-section { margin-top:0; }
+.page-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; min-width:0; }
+.page-toolbar-note { color:#7d8ca4; font-size:12px; line-height:1.6; }
+.page-toolbar-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 12px; min-width:0; }
+#task-center-page-actions { display:flex; flex-wrap:wrap; align-items:center; }
+#task-center-page-actions > [hidden] { display:none !important; }
+body.vistamirror-fig1-skin #view-task-center #task-center-topbar-actions { width:auto; margin-left:0; display:flex; flex-direction:row; align-items:center; gap:8px; }
+body.vistamirror-fig1-skin #view-task-center #task-center-topbar-actions > * { width:auto; min-height:36px; border-radius:10px; }
+body.vistamirror-fig1-skin #view-task-center .task-center-notify-toggle { padding:0 10px; font-size:12px; }
+body.vistamirror-fig1-skin #view-task-center .task-center-refresh-btn { padding:0 12px; }
+#view-logs .ph-overview { row-gap:16px; }
+#view-logs .ph-overview-toolbar { grid-column:1 / -1; padding-bottom:12px; border-bottom:1px solid #e4ebf6; }
+#view-logs .ph-overview-toolbar .ph-sync { flex-direction:row; align-items:center; gap:12px; }
+#view-client-control .cc-overview-toolbar { padding-bottom:12px; margin-bottom:16px; border-bottom:1px solid #e4ebf6; }
+#view-client-control .cc-overview-toolbar .cc-sync { flex-direction:row; align-items:center; gap:12px; }
+body #view-user-center .ucm-header { justify-content:flex-end; margin:0 0 14px; gap:8px; }
+#view-user-center #ucm-header-actions { width:auto; max-width:100%; }
+#view-missing .missing-page-head { justify-content:flex-end; margin:0 0 16px; gap:8px; }
+#view-missing .missing-actions { margin-left:auto; }
+#view-infra-docker .infra-docker-hostbar { display:flex; align-items:center; flex-wrap:wrap; gap:12px 16px; margin-top:0; }
+#view-infra-docker .infra-docker-hostbar .infra-tabs { flex:0 1 auto; }
+#view-infra-docker .infra-docker-hostbar > .infra-toolbar { margin-left:auto; justify-content:flex-end; flex-wrap:wrap; gap:8px; }
+#view-infra-docker .infra-host-picker[hidden] { display:none !important; }
+#cr-app { padding-top:0; }
+#cr-app .cr-controls { flex-wrap:wrap; gap:12px; }
+#cr-app .cr-selectors { margin-left:auto; flex-wrap:wrap; }
+#cr-app .cr-refresh-area { gap:8px; margin-left:auto; }
+#view-discover { padding-top:0; }
+#view-discover .discover-search-toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+#view-discover .discover-search-toolbar .discover-search { flex:1 1 340px; margin:0; }
+#view-discover .discover-heading-actions { flex-shrink:0; align-items:center; }
+#view-discover .discover-search-toolbar + .discover-sources { margin-top:16px; }
+#view-bot-assistant .notification-page-head { margin:0 0 16px; padding:0; min-height:0; justify-content:flex-end; }
+#view-hdhive .hdhive-page-head { margin:0 0 14px; justify-content:flex-end; min-height:0; padding:0; }
+#view-media-config .mc-page-head { display:none; }
+#view-ai-config .ai-card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+#view-ai-config .ai-protocol { flex-shrink:0; font-size:11px; padding:6px 10px; }
+#view-users .quality-overview-header { gap:12px; }
+#view-users .quality-overview-main { min-height:0; }
+#view-users .quality-overview-main:has(.quality-feedback:empty) { display:none; }
+@media(max-width:980px) {
+ body.vistamirror-fig1-skin .navbar-page-context { display:none; }
+ body.vistamirror-fig1-skin .frozen-navbar { gap:12px; }
+ #view-infra-docker .infra-docker-hostbar > .infra-toolbar { flex:1 1 auto; }
+ #cr-app .cr-controls { align-items:center; }
+ #cr-app .cr-selectors { flex:1 1 auto; gap:8px 16px; }
+}
+@media(max-width:640px) {
+ body.vistamirror-fig1-skin .navbar-page { gap:6px; padding-left:0; }
+ body.vistamirror-fig1-skin .navbar-page h1 { font-size:13px; }
+ body.vistamirror-fig1-skin .navbar-page-icon .navigation-line-icon { width:18px; height:18px; }
+ .page-toolbar { gap:8px; }
+ .page-toolbar-note { font-size:11px; }
+ #view-logs .ph-overview-toolbar,#view-client-control .cc-overview-toolbar { align-items:center; }
+ #view-logs .ph-overview-toolbar .ph-sync,#view-client-control .cc-overview-toolbar .cc-sync { gap:7px; flex-wrap:wrap; justify-content:flex-end; font-size:10px; }
+ #view-user-center #ucm-header-actions { width:100%; }
+ #view-user-center .ucm-header { align-items:stretch; }
+ #view-infra-docker .infra-docker-hostbar > .infra-toolbar { margin-left:0; flex-basis:100%; justify-content:flex-start; }
+ #view-infra-docker .infra-docker-hostbar .infra-btn { min-height:34px; }
+ #cr-app .cr-controls { gap:10px; }
+ #cr-app .cr-selectors { flex-basis:100%; margin:0; }
+ #cr-app .cr-refresh-area { margin-left:auto; }
+ #view-discover .discover-search-toolbar .discover-search { flex-basis:100%; }
+ #view-discover .discover-heading-actions { width:100%; }
+ body.vistamirror-fig1-skin #view-discover .discover-heading-actions .ghost-btn { font-size:12px !important; min-height:34px !important; padding:0 10px !important; width:auto !important; }
+ #view-ai-config .ai-card-head { flex-wrap:wrap; }
+ #view-ai-config .ai-protocol { display:flex; }
+ #view-task-center .task-center-toolbar { align-items:flex-start; flex-wrap:wrap; gap:10px; }
+ #view-task-center .page-toolbar-actions { width:100%; justify-content:flex-start; }
+}

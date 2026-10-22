@@ -47,8 +47,10 @@ from .playback_event_logger import read_recent_playback_events
 from .playback_history_service import PlaybackHistoryService
 from .project_event_logger import read_project_events
 from .telegram_sender import TelegramSender
+from .telegram_docker import TelegramDocker
 
 COMMAND_MENU: list[dict[str, str]] = [
+    {"command": "docker", "description": "🐳 Docker 管理菜单"},
     {"command": "sousuo", "description": "🔍 搜索资源"},
     {"command": "ribaoday", "description": "📊 今日日报"},
     {"command": "zoubaoday", "description": "📅 本周周报"},
@@ -164,11 +166,13 @@ class TelegramCommandService:
         store_path: pathlib.Path,
         event_log_path: pathlib.Path,
         event_logger: Callable[..., None] | None = None,
+        infra_factory: Callable | None = None,
     ) -> None:
         self.store_path = store_path
         self.event_log_path = event_log_path
         self.event_logger = event_logger
         self.sender = TelegramSender(proxy_resolver=self._telegram_proxy_url)
+        self.docker_commands = TelegramDocker(self, infra_factory, lambda: _read_store(self.store_path)) if infra_factory else None
         self._receiver_failures: dict[str, tuple[str, float]] = {}
         self._menu_retry_at = 0.0
         self._stop_event = threading.Event()
@@ -1497,7 +1501,11 @@ class TelegramCommandService:
             return
         if not is_command and is_private:
             drive115_candidate = self._find_115_share_candidate(own_text_candidates)
-            if drive115_candidate:
+            if (text.isascii() and text.isdigit() and self.docker_commands
+                    and self.docker_commands.authorized(str(chat_id), str(sender.get('id') or ''), token)
+                    and self.docker_commands.has_number_context(str(chat_id), str(sender.get('id') or ''))):
+                cmd_name, args = 'docker', text
+            elif drive115_candidate:
                 cmd_name = "zhuancun115"
                 args = str(drive115_candidate.get("text") or text).strip()
             elif re.match(r"^\s*(?:请)?(?:用)?(?:影巢|hdhive)(?:搜索|搜|查找|查)\s*", text, flags=re.IGNORECASE):
@@ -1560,6 +1568,11 @@ class TelegramCommandService:
                     chat_id=str(chat_id),
                     conversation_key=conversation_key,
                 )
+            elif cmd_name in TelegramDocker.COMMANDS:
+                reply = self.docker_commands.dispatch(cmd_name, args.strip(), str(chat_id), str(sender.get("id") or ""), token) if self.docker_commands else "Docker 管理尚未接入，请更新服务版本。"
+            elif cmd_name == "start" and self.docker_commands and self.docker_commands.authorized(str(chat_id), str(sender.get("id") or ""), token):
+                reply = self.docker_commands.menu(str(chat_id), str(sender.get("id") or ""))
+                reply["text"] = "🚀 VistaMirror 机器人已启动\n媒体功能请发送 /help。\n\n" + reply["text"]
             elif cmd_name == "zhuancun115":
                 reply = self._cmd_drive115_transfer(
                     args.strip(),
@@ -1667,6 +1680,9 @@ class TelegramCommandService:
         chat_id = chat.get("id")
         message_id = message.get("message_id")
         if not callback_id:
+            return
+        if data.startswith("docker:"):
+            if self.docker_commands: self.docker_commands.callback(callback, token)
             return
         if data.startswith("ai_exec:"):
             self._handle_ai_action_callback(
@@ -2163,7 +2179,7 @@ class TelegramCommandService:
             self.sender.answer_callback_query(token=token, callback_query_id=callback_id, text="请确认积分消耗")
             if chat_id and message_id:
                 reply = self._ai_markdown_reply("🪺 影巢转存确认", body, reply_markup=markup)
-                self.sender.edit_message_text(token=token, chat_id=chat_id, message_id=message_id, text=str(reply["text"]), reply_markup=markup, parse_mode="MarkdownV2")
+                self.sender.edit_message_text(token=token, chat_id=chat_id, message_id=message_id, text=str(reply["text"]), reply_markup=markup, parse_mode=str(reply.get("parse_mode") or ""))
             return
         if decision != "ok":
             return
@@ -2290,8 +2306,8 @@ class TelegramCommandService:
                     reply_to_message_id=reply_to_message_id,
                 )
             except Exception as err:
-                if parse_mode == "MarkdownV2":
-                    LOGGER.warning("Telegram MarkdownV2 send failed, fallback to plain text: %s", err)
+                if parse_mode in {"MarkdownV2", "HTML"}:
+                    LOGGER.warning("Telegram formatted send failed, fallback to plain text: %s", err)
                     try:
                         self.sender.send_text(
                             token=token,
@@ -2312,7 +2328,7 @@ class TelegramCommandService:
                     chat_id=chat_id,
                     text=fallback_text or text,
                     reply_markup=reply_markup,
-                    parse_mode="" if parse_mode == "MarkdownV2" else parse_mode,
+                    parse_mode="" if parse_mode in {"MarkdownV2", "HTML"} else parse_mode,
                 )
 
     def _dispatch_command(self, cmd: str, args: str) -> CommandReply:

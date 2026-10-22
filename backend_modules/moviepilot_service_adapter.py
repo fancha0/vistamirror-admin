@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import math
 import re
+from datetime import datetime, timezone
 from typing import Any, Callable, Iterable
 from urllib import error, parse, request
 
@@ -20,6 +23,8 @@ class MoviePilotHttpError(MoviePilotServiceError):
 
 class MoviePilotServiceAdapter:
     """Small read-only adapter for MoviePilot's MCP tool gateway."""
+
+    RESOURCE_SORTS = {"original", *(f"{field}_{direction}" for field in ("seeders", "peers", "size", "published", "resolution") for direction in ("asc", "desc"))}
 
     _READ_PREFIXES = (
         "get",
@@ -245,6 +250,21 @@ class MoviePilotServiceAdapter:
             "message": "MoviePilot 未发现可用于本次查询的只读工具，请确认已启用 MCP 并暴露订阅/任务查询工具。" + suffix,
         }
 
+    def search_catalog(self, query: str) -> dict[str, Any]:
+        """Use MoviePilot's catalog API independently of MCP tool naming."""
+        keyword = str(query or "").strip()
+        if not keyword:
+            return {"ok": False, "message": "请输入影视名称。"}
+        try:
+            result = self._request("GET", "/media/search?" + parse.urlencode({"title": keyword, "type": "media", "page": 1, "count": 80}))
+            if isinstance(result, dict) and result.get("success") is False:
+                return {"ok": False, "message": "MoviePilot 作品搜索失败。"}
+            return {"ok": True, "tool": "media.search", "query": keyword, "result": result}
+        except MoviePilotHttpError as error:
+            if error.status_code == 404:
+                return self.query_search_tool(keyword)
+            raise
+
     def query_search_tool(self, query: str) -> dict[str, Any]:
         keyword = str(query or "").strip()
         if not keyword:
@@ -294,7 +314,7 @@ class MoviePilotServiceAdapter:
         query = str(title or "").strip()
         if not query:
             return {"ok": False, "message": "缺少作品标题，无法确认 MoviePilot 媒体身份。"}
-        searched = self.query_search_tool(query)
+        searched = self.search_catalog(query)
         if not searched.get("ok"):
             return {"ok": False, "message": str(searched.get("message") or "MoviePilot 媒体识别失败。")}
 
@@ -347,6 +367,8 @@ class MoviePilotServiceAdapter:
         """Call one explicitly named, discovered read-only MCP tool."""
         requested = str(name or "").strip()
         tool = next((row for row in self.discover_tools() if row.get("name") == requested), None)
+        if not tool and requested in {"query_subscribes", "query_download_tasks", "query_transfer_history", "get_search_results"}:
+            return self._invoke_legacy_operation(requested, dict(arguments or {}))
         if not tool or not tool.get("readOnly"):
             return {"ok": False, "message": "MoviePilot 未暴露可安全调用的探索推荐工具。"}
         try:
@@ -364,13 +386,295 @@ class MoviePilotServiceAdapter:
         requested = str(name or "").strip()
         tool = next((row for row in self.discover_tools() if row.get("name") == requested), None)
         if not tool:
-            return {"ok": False, "message": "MoviePilot 未暴露该功能，请先刷新功能中心。"}
+            return self._invoke_legacy_operation(requested, dict(arguments or {}))
         is_read_only = bool(tool.get("readOnly"))
+        call_arguments = dict(arguments or {})
+        if requested == "get_search_results":
+            # These fields only belong to our v3 cache facade.
+            call_arguments.pop("tmdb_id", None)
+            call_arguments.pop("media_type", None)
+            call_arguments.pop("sort", None)
+            # Older MCP servers paginate their cache. Collect every page before
+            # sorting, so ordering is consistent when the UI changes pages.
+            if arguments and arguments.get("sort"):
+                call_arguments["page"] = 1
         try:
-            result = self._call_read_tool(requested, dict(arguments or {}))
+            result = self._call_read_tool(requested, call_arguments, timeout_seconds=180 if requested == "search_torrents" else None)
+            if requested == "get_search_results" and arguments and arguments.get("sort"):
+                source = self._torrent_result_source(result)
+                pages = max(1, int(source.get("total_pages") or 1))
+                if pages > 100:
+                    raise MoviePilotServiceError("资源过多，请先缩小筛选范围再排序。")
+                rows = list(source.get("results") or [])
+                for page in range(2, pages + 1):
+                    next_source = self._torrent_result_source(self._call_read_tool(requested, {**call_arguments, "page": page}))
+                    rows.extend(next_source.get("results") or [])
+                result = self._filter_cached_torrents({**source, "results": rows}, arguments)
         except MoviePilotServiceError as exc:
             return {"ok": False, "tool": requested, "message": str(exc)}
         return {"ok": True, "tool": requested, "readOnly": is_read_only, "result": result}
+
+    def _invoke_legacy_operation(self, name: str, args: dict[str, Any]) -> dict[str, Any]:
+        """Translate only existing workbench operations to the v3 MCP gateway.
+
+        Mixed read/write gateway tools remain classified as writable globally;
+        this narrow facade checks the exact discovered operation branch instead.
+        """
+        gateway, operation, parameters, read_only = "moviepilot_api", "", {}, True
+        if name == "add_subscribe":
+            media_id = args.get("tmdb_id") or args.get("douban_id")
+            if not str(media_id or "").isdigit() or args.get("media_type") not in {"movie", "tv"}:
+                return {"ok": False, "message": "订阅需要已确认的媒体编号与类型。"}
+            operation, read_only = "subscription.add", False
+            body = {"name": args.get("title"), "year": args.get("year"), "type": "电影" if args["media_type"] == "movie" else "电视剧", "media_id": str(media_id), "media_source": "themoviedb" if args.get("tmdb_id") else "douban"}
+            if args.get("season") is not None:
+                body["season"] = args["season"]
+            parameters = {"body": body}
+        elif name == "search_torrents":
+            if not str(args.get("tmdb_id") or "").isdigit() or args.get("media_type") not in {"movie", "tv"}:
+                return {"ok": False, "message": "资源搜索需要已确认的 TMDB 编号与类型。"}
+            operation = "search.torrents"
+            parameters = {"path_params": {"media_id": str(args["tmdb_id"])}, "query": {"media_source": "themoviedb", "mtype": "电影" if args["media_type"] == "movie" else "电视剧"}}
+        elif name == "get_search_results":
+            operation = "search.results"
+        elif name == "add_download_tasks":
+            # v3 requires the original candidate. Never turn an arbitrary URL
+            # into a download request, or reuse a candidate from a stale list.
+            cached = self._invoke_legacy_operation("get_search_results", {})
+            reference = str(args.get("torrent_url") or "")
+            rows = (cached.get("result") or {}).get("results", []) if isinstance(cached.get("result"), dict) else []
+            candidate = next((row for row in rows if isinstance(row, dict) and isinstance(row.get("torrent_info"), dict) and self._torrent_reference(row["torrent_info"]) == reference), None)
+            if not cached.get("ok") or not reference or not candidate:
+                return {"ok": False, "message": "资源列表已失效，请重新搜索并选择资源。"}
+            operation, read_only = "download.add", False
+            body = {"torrent_in": dict(candidate["torrent_info"])}
+            media = candidate.get("media_info") if isinstance(candidate.get("media_info"), dict) else {}
+            if media.get("media_id") and media.get("media_source"):
+                body.update(media_id=str(media["media_id"]), media_source=media["media_source"])
+            for key in ("downloader", "save_path"):
+                if args.get(key):
+                    body[key] = args[key]
+            parameters = {"body": body}
+        elif name == "query_subscribes":
+            operation = "subscription.list"
+            parameters = {"query": {"page": max(1, int(args.get("page") or 1)), "count": 100}}
+        elif name == "query_subscribe_history":
+            operation = "subscription.history"
+            parameters = {"path_params": {"mtype": "电影" if args.get("media_type") == "movie" else "电视剧"}, "query": {"page": 1, "count": 30}}
+        elif name in {"search_subscribe", "delete_subscribe", "update_subscribe"}:
+            read_only = False
+            operation = {"search_subscribe": "subscription.search", "delete_subscribe": "subscription.delete", "update_subscribe": "subscription.status.update"}[name]
+            parameters = {"path_params": {"subid" if name == "update_subscribe" else "subscribe_id": args.get("subscribe_id")}}
+            if name == "update_subscribe":
+                if args.get("state") not in {"R", "S"}:
+                    return {"ok": False, "message": "订阅状态无效。"}
+                parameters["query"] = {"state": args["state"]}
+        elif name in {"query_download_tasks", "update_download_tasks", "delete_download_tasks"}:
+            gateway = "downloader_operation"
+            if name == "query_download_tasks":
+                operation = "tasks.list"
+                parameters = {"arguments": {"limit": 100, **({"status": args["status"]} if args.get("status") not in {None, "all"} else {})}}
+            else:
+                read_only = False
+                operation = "tasks.delete" if name == "delete_download_tasks" else {"start": "tasks.start", "stop": "tasks.stop"}.get(args.get("action"), "")
+                parameters = {"arguments": {"task_id": args.get("hash")}}
+                if name == "delete_download_tasks":
+                    parameters["arguments"]["delete_files"] = bool(args.get("delete_files"))
+            if args.get("downloader"):
+                parameters["client"] = args["downloader"]
+        elif name == "query_transfer_history":
+            operation = "transfer.history"
+            parameters = {"query": {"page": max(1, int(args.get("page") or 1)), "count": 30}}
+            if args.get("status") in {"success", "failed"}:
+                parameters["query"]["status"] = args["status"] == "success"
+        if not operation:
+            return {"ok": False, "message": "当前 MoviePilot 未提供此功能。"}
+        tool = next((row for row in self.discover_tools() if row.get("name") == gateway), None)
+        branch = next((row for row in (tool or {}).get("inputSchema", {}).get("oneOf", []) if row.get("title") == operation), None)
+        if not branch or (read_only and "safe_read" not in branch.get("description", "")):
+            return {"ok": False, "message": "当前 MoviePilot 未提供此功能。"}
+        selector = "action" if gateway == "downloader_operation" else "operation_id"
+        try:
+            # Large resource lists are truncated by v3's MCP gateway. Use the
+            # matching REST endpoint only after verifying its discovered branch.
+            if operation == "search.torrents":
+                path = "/search/media/" + parse.quote(parameters["path_params"]["media_id"], safe="")
+                result = self._request("GET", path + "?" + parse.urlencode(parameters["query"]), timeout_seconds=180)
+            elif operation == "search.results":
+                result = self._request("GET", "/search/last/context")
+            elif operation == "download.add":
+                result = self._request("POST", "/download/add", parameters["body"])
+            else:
+                result = self._call_read_tool(gateway, {selector: operation, **parameters})
+            # Current gateways wrap data.result; failures must not look like empty lists.
+            for _ in range(8):
+                if isinstance(result, str):
+                    try:
+                        result = json.loads(result)
+                    except ValueError:
+                        break
+                if not isinstance(result, dict):
+                    break
+                if result.get("tool_result_truncated"):
+                    return {"ok": False, "message": "MoviePilot 返回的数据被截断，请减少筛选范围后重试。"}
+                if result.get("success") is False or result.get("isError") is True:
+                    return {"ok": False, "message": "MoviePilot 操作失败，请检查对应服务配置。"}
+                if "result" in result:
+                    result = result["result"]
+                elif "data" in result:
+                    result = result["data"]
+                else:
+                    break
+            if name == "query_subscribes" and isinstance(result, list):
+                status = str(args.get("status") or "all").upper()
+                kind = args.get("media_type", "all")
+                result = [row for row in result if isinstance(row, dict) and (status == "ALL" or str(row.get("state", "")).upper() == status) and (kind == "all" or self._normalize_media_type(row.get("type")) == kind) and (not args.get("tmdb_id") or str(row.get("tmdb_id") or (row.get("media_id") if row.get("media_source") == "themoviedb" else "")) == str(args["tmdb_id"])) and (not args.get("douban_id") or str(row.get("douban_id") or (row.get("media_id") if row.get("media_source") == "douban" else "")) == str(args["douban_id"]))]
+            if name == "get_search_results" and isinstance(result, dict):
+                result = self._filter_cached_torrents(result, args)
+            return {"ok": True, "tool": gateway, "readOnly": read_only, "result": result}
+        except MoviePilotServiceError as error:
+            return {"ok": False, "message": str(error)}
+
+    @classmethod
+    def _filter_cached_torrents(cls, result: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+        """Keep the legacy resource filters and pagination for v3 full lists."""
+        rows = result.get("results") if isinstance(result.get("results"), list) else []
+        aliases = {"site": ("site_name", "site"), "season": ("season", "season_episode"), "free_state": ("free_state", "volume_factor"), "resolution": ("resolution", "resource_pix"), "edition": ("edition",), "video_code": ("video_encode", "videoCodec"), "release_group": ("resource_team", "release_group")}
+        selected, identity_rows = [], []
+        seen: set[str] = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            torrent = row.get("torrent_info") if isinstance(row.get("torrent_info"), dict) else {}
+            fields = {key: value for field in ("media_info", "meta_info", "torrent_info") if isinstance(row.get(field), dict) for key, value in row[field].items()}
+            media = row.get("media_info") if isinstance(row.get("media_info"), dict) else {}
+            row_id = cls._first_text(media, "tmdb_id", "tmdbId") or (cls._first_text(media, "media_id") if media.get("media_source") == "themoviedb" else "")
+            if args.get("tmdb_id") and str(args["tmdb_id"]) != row_id:
+                continue
+            kind = cls._normalize_media_type(media.get("type") or media.get("media_type"))
+            if args.get("media_type") and kind in {"movie", "tv"} and args["media_type"] != kind:
+                continue
+            reference = cls._torrent_reference(torrent)
+            if not reference or reference in seen:
+                continue
+            seen.add(reference)
+            identity_rows.append(row)
+            fields["free_state"] = cls._resource_free_state(torrent)
+            if any(str(args[key]) != (fields["free_state"] if key == "free_state" else cls._first_text(fields, *keys)) for key, keys in aliases.items() if args.get(key) not in (None, "")):
+                continue
+            if args.get("title_pattern") and str(args["title_pattern"]).casefold() not in cls._first_text(fields, "title").casefold():
+                continue
+            selected.append(row)
+        sort = str(args.get("sort") or "original")
+        if sort in cls.RESOURCE_SORTS and sort != "original":
+            field, direction = sort.rsplit("_", 1)
+            def value(row: dict[str, Any]) -> int | float | None:
+                torrent = row.get("torrent_info") if isinstance(row.get("torrent_info"), dict) else {}
+                meta = row.get("meta_info") if isinstance(row.get("meta_info"), dict) else {}
+                if field == "size":
+                    return cls._resource_size_bytes(torrent.get("size"))
+                if field == "published":
+                    return cls._resource_timestamp(cls._first_text(torrent, "pubdate", "publish_time", "published_at"))
+                if field == "resolution":
+                    return cls._resource_resolution(cls._first_text(meta, "resource_pix", "resolution"))
+                return cls._resource_count(cls._first_text(torrent, "seeders") if field == "seeders" else cls._first_text(torrent, "peers", "leechers"))
+            known = [(row, value(row)) for row in selected]
+            selected = [row for row, _ in sorted((pair for pair in known if pair[1] is not None), key=lambda pair: pair[1], reverse=direction == "desc")] + [row for row, number in known if number is None]
+        # An internal download lookup omits page and needs the complete list.
+        page = max(1, int(args.get("page") or 1))
+        paged = selected[(page - 1) * 50:page * 50] if "page" in args else selected
+        options = {label: sorted({cls._resource_free_state(row.get("torrent_info") or {}) if key == "free_state" else cls._first_text({k:v for field in ("torrent_info", "media_info", "meta_info") if isinstance(row.get(field), dict) for k,v in row[field].items()}, *aliases[key]) for row in identity_rows} - {""}) for label, key in (("site", "site"), ("freeState", "free_state"), ("resolution", "resolution"), ("edition", "edition"))}
+        return {**result, "results": paged, "total_count": len(selected), "page": page, "total_pages": max(1, (len(selected) + 49) // 50), "filter_options": options, "verified_tmdb_id": str(args.get("tmdb_id") or ""), "sort": sort}
+
+    @staticmethod
+    def _resource_size_bytes(value: Any) -> int | None:
+        if isinstance(value, bool) or value is None:
+            return None
+        match = re.fullmatch(r"([\d,]+(?:\.\d+)?)\s*(B|bytes?|[KMGTPE]i?B|字节)?", str(value).strip(), re.IGNORECASE)
+        if not match:
+            return None
+        try:
+            number = float(match[1].replace(",", ""))
+        except ValueError:
+            return None
+        unit = (match[2] or "B").upper()
+        power = "KMGTPE".find(unit[0]) + 1 if unit[0] in "KMGTPE" else 0
+        size = number * 1024 ** power
+        return int(size) if math.isfinite(size) and size >= 0 else None
+
+    @staticmethod
+    def _resource_count(value: Any) -> int | None:
+        if isinstance(value, bool) or value is None:
+            return None
+        match = re.fullmatch(r"([\d,]+(?:\.\d+)?)\s*([KM])?", str(value).strip(), re.IGNORECASE)
+        if not match:
+            return None
+        try:
+            number = float(match[1].replace(",", "")) * {"K": 1000, "M": 1000000, "": 1}[(match[2] or "").upper()]
+        except ValueError:
+            return None
+        return int(number) if math.isfinite(number) and number >= 0 else None
+
+    @staticmethod
+    def _resource_timestamp(value: Any) -> float | None:
+        try:
+            text = str(value or "").strip()
+            if re.fullmatch(r"\d+(?:\.\d+)?", text):
+                stamp = float(text)
+                return (stamp / 1000 if stamp > 100000000000 else stamp) if math.isfinite(stamp) else None
+            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            return parsed.replace(tzinfo=timezone.utc).timestamp() if parsed.tzinfo is None else parsed.timestamp()
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    @staticmethod
+    def _resource_resolution(value: str) -> int | None:
+        match = re.search(r"(\d{3,4})[pi]", value, re.IGNORECASE)
+        if match:
+            return int(match[1])
+        return {"8K": 4320, "4K": 2160, "2K": 1080}.get(value.upper())
+
+    @classmethod
+    def _resource_free_state(cls, torrent: dict[str, Any]) -> str:
+        text = cls._first_text(torrent, "free_state", "freeState", "volume_factor")
+        try:
+            factor = float(text)
+            if 0 <= factor <= 1:
+                return "免费" if factor == 0 else "正常" if factor == 1 else f"{factor * 100:g}%"
+        except ValueError:
+            pass
+        return {"FREE": "免费", "NORMAL": "正常"}.get(text.upper(), text)
+
+    @classmethod
+    def _torrent_result_source(cls, value: Any) -> dict[str, Any]:
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except ValueError:
+                return {}
+        if isinstance(value, dict):
+            if isinstance(value.get("results"), list):
+                return value
+            for key in ("result", "data", "content", "text"):
+                found = cls._torrent_result_source(value.get(key))
+                if found:
+                    return found
+        elif isinstance(value, list):
+            for child in value:
+                found = cls._torrent_result_source(child)
+                if found:
+                    return found
+        return {}
+
+    @classmethod
+    def _torrent_reference(cls, torrent: dict[str, Any]) -> str:
+        legacy = cls._first_text(torrent, "torrent_url", "torrentUrl", "download_url", "downloadUrl")
+        if legacy:
+            return legacy
+        enclosure = cls._first_text(torrent, "enclosure")
+        # v3 enclosures can contain site passkeys. The browser only gets an
+        # opaque reference; the original candidate stays on the server.
+        return "mp:" + hashlib.sha256((str(torrent.get("site") or "") + "|" + enclosure).encode()).hexdigest() if enclosure else ""
 
     @classmethod
     def public_result(cls, payload: Any, *, max_depth: int = 7, max_items: int = 120) -> Any:
@@ -429,7 +733,7 @@ class MoviePilotServiceAdapter:
             item = cls._normalize_search_row(row)
             if not item:
                 continue
-            key = item["tmdbId"] or item["imdbId"] or f"{item['title']}|{item['year']}|{item['mediaType']}"
+            key = f"{item['mediaType']}|{item['tmdbId'] or item['imdbId'] or (item['title'], item['year'])}"
             if key in seen:
                 continue
             seen.add(key)
@@ -439,31 +743,7 @@ class MoviePilotServiceAdapter:
     @classmethod
     def normalize_torrent_results(cls, payload: Any, *, tmdb_id: str = "") -> dict[str, Any]:
         """Normalize MoviePilot's cached ``get_search_results`` response."""
-        def decode(value: Any) -> Any:
-            if isinstance(value, str):
-                try:
-                    return json.loads(value)
-                except (TypeError, ValueError):
-                    return value
-            return value
-
-        def find_result(value: Any) -> dict[str, Any]:
-            value = decode(value)
-            if isinstance(value, dict):
-                if isinstance(value.get("results"), list):
-                    return value
-                for key in ("result", "data", "content", "text"):
-                    found = find_result(value.get(key)) if value.get(key) is not None else {}
-                    if found:
-                        return found
-            if isinstance(value, list):
-                for child in value:
-                    found = find_result(child)
-                    if found:
-                        return found
-            return {}
-
-        source = find_result(payload)
+        source = cls._torrent_result_source(payload)
         requested_id = str(tmdb_id or "").strip()
         items: list[dict[str, Any]] = []
         for index, row in enumerate(source.get("results") if isinstance(source.get("results"), list) else []):
@@ -473,9 +753,11 @@ class MoviePilotServiceAdapter:
             media = row.get("media_info") if isinstance(row.get("media_info"), dict) else {}
             meta = row.get("meta_info") if isinstance(row.get("meta_info"), dict) else {}
             row_tmdb = cls._first_text(media, "tmdb_id", "tmdbId")
-            if requested_id and row_tmdb and row_tmdb != requested_id:
+            if not row_tmdb and media.get("media_source") == "themoviedb":
+                row_tmdb = cls._first_text(media, "media_id")
+            if requested_id and row_tmdb != requested_id:
                 continue
-            reference = cls._first_text(torrent, "torrent_url", "torrentUrl", "download_url", "downloadUrl")
+            reference = cls._torrent_reference(torrent)
             if not reference:
                 continue
             items.append({
@@ -484,11 +766,15 @@ class MoviePilotServiceAdapter:
                 "title": cls._first_text(torrent, "title") or cls._first_text(media, "title"),
                 "site": cls._first_text(torrent, "site_name", "site", "siteName"),
                 "size": cls._first_text(torrent, "size"),
+                "sizeBytes": cls._resource_size_bytes(torrent.get("size")),
                 "seeders": cls._first_text(torrent, "seeders"),
+                "seedersCount": cls._resource_count(torrent.get("seeders")),
                 "peers": cls._first_text(torrent, "peers", "leechers"),
-                "freeState": cls._first_text(torrent, "volume_factor", "free_state", "freeState"),
+                "peersCount": cls._resource_count(cls._first_text(torrent, "peers", "leechers")),
+                "freeState": cls._resource_free_state(torrent),
                 "freeUntil": cls._first_text(torrent, "freedate_diff", "free_until", "freeUntil"),
                 "publishedAt": cls._first_text(torrent, "pubdate", "publish_time", "published_at"),
+                "publishedTimestamp": cls._resource_timestamp(cls._first_text(torrent, "pubdate", "publish_time", "published_at")),
                 "resolution": cls._first_text(meta, "resource_pix", "resolution"),
                 "videoCodec": cls._first_text(meta, "video_encode", "videoCodec"),
                 "edition": cls._first_text(meta, "edition"),
@@ -502,7 +788,7 @@ class MoviePilotServiceAdapter:
             # MoviePilot's cached total covers the entire previous search.  Once
             # a caller asks for one TMDB item, that raw number can describe a
             # different title and must not be presented as its result count.
-            "totalCount": len(items) if requested_id else int(source.get("total_count") or len(items) or 0),
+            "totalCount": int(source.get("total_count") or 0) if requested_id and source.get("verified_tmdb_id") == requested_id else len(items) if requested_id else int(source.get("total_count") or len(items) or 0),
             "page": int(source.get("page") or 1),
             "totalPages": int(source.get("total_pages") or 1),
             "filters": cls.public_result(filters),
@@ -730,7 +1016,7 @@ class MoviePilotServiceAdapter:
             "genres": cls._text_list(row.get("genres") or row.get("genre_names") or row.get("genre")),
             "posterUrl": cls._safe_url(cls._first_text(row, "poster_path", "posterPath", "poster", "poster_url", "posterUrl", "image", "image_url", "imageUrl")),
             "backdropUrl": cls._safe_url(cls._first_text(row, "backdrop_path", "backdropPath", "backdrop", "backdrop_url", "backdropUrl")),
-            "tmdbId": cls._first_text(row, "tmdb_id", "tmdbId") or cls._first_text(providers, "tmdb", "Tmdb", "TMDB"),
+            "tmdbId": cls._first_text(row, "tmdb_id", "tmdbId") or cls._first_text(providers, "tmdb", "Tmdb", "TMDB") or (cls._first_text(row, "media_id") if row.get("media_source") == "themoviedb" else ""),
             "imdbId": cls._first_text(row, "imdb_id", "imdbId") or cls._first_text(providers, "imdb", "Imdb", "IMDB"),
             "externalUrl": cls._safe_url(cls._first_text(row, "url", "link", "web_url", "webUrl", "detail_url", "detailUrl")),
         }
@@ -763,7 +1049,7 @@ class MoviePilotServiceAdapter:
             return "movie"
         return "other"
 
-    def _call_read_tool(self, name: str, arguments: dict[str, Any] | None = None) -> Any:
+    def _call_read_tool(self, name: str, arguments: dict[str, Any] | None = None, *, timeout_seconds: int | None = None) -> Any:
         """Call a read-only MCP tool across MoviePilot REST payload variants.
 
         MoviePilot releases have used both ``name`` and ``tool_name`` in their
@@ -781,7 +1067,7 @@ class MoviePilotServiceAdapter:
         last_error: MoviePilotHttpError | None = None
         for payload in payloads:
             try:
-                return self._request("POST", "/mcp/tools/call", payload)
+                return self._request("POST", "/mcp/tools/call", payload, **({"timeout_seconds": timeout_seconds} if timeout_seconds is not None else {}))
             except MoviePilotHttpError as exc:
                 if exc.status_code != 422:
                     raise
@@ -843,14 +1129,14 @@ class MoviePilotServiceAdapter:
             return MoviePilotServiceAdapter._tool_input_schema(function)
         return {}
 
-    def _request(self, method: str, path: str, payload: dict[str, Any] | None = None) -> Any:
+    def _request(self, method: str, path: str, payload: dict[str, Any] | None = None, *, timeout_seconds: int | None = None) -> Any:
         base = self.api_base_url
         token = str(self._config.get("apiToken") or "").strip()
         if not base or not token:
             raise MoviePilotServiceError("MoviePilot 地址或 API Token 未配置。")
         url = f"{base}{path}"
         headers = {"X-API-KEY": token, "Accept": "application/json"}
-        timeout = int(self._config.get("timeoutSeconds") or 12)
+        timeout = int(timeout_seconds or self._config.get("timeoutSeconds") or 12)
         if self._transport:
             return self._transport(method, url, headers, payload, timeout)
         body = None
@@ -863,6 +1149,8 @@ class MoviePilotServiceAdapter:
                 raw = response.read().decode("utf-8", errors="replace")
         except error.HTTPError as exc:
             raise MoviePilotHttpError(exc.code) from exc
+        except TimeoutError as exc:
+            raise MoviePilotServiceError(f"MoviePilot 请求超时（已等待 {timeout} 秒），请稍后重试或检查站点响应。") from exc
         except error.URLError as exc:
             raise MoviePilotServiceError("无法连接 MoviePilot，请检查地址、网络和反向代理。") from exc
         except OSError as exc:

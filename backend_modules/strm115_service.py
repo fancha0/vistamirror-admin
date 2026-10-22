@@ -11,6 +11,7 @@ import secrets
 import re
 import time
 import tempfile
+import threading
 import urllib.request
 import urllib.error
 from typing import Any, ClassVar, Callable
@@ -93,6 +94,19 @@ def public_strm115_config(raw: Any) -> dict[str, Any]:
     return value
 
 
+class PlaybackTestError(RuntimeError):
+    def __init__(self, stage: str, message: str):
+        super().__init__(message)
+        self.test_stage = stage
+
+
+class PlaybackAccessError(RuntimeError):
+    def __init__(self, message: str, *, upstream_status: int | None = None, invalid_content: bool = False):
+        super().__init__(message)
+        self.upstream_status = upstream_status
+        self.invalid_content = invalid_content
+
+
 @dataclass
 class Strm115Service:
     config: dict[str, Any]
@@ -100,6 +114,7 @@ class Strm115Service:
     drive: Drive115Service
     event_callback: Callable[..., None] | None = None
     _playback_cache: ClassVar[dict[str, dict[str, Any]]] = {}
+    _playback_locks: ClassVar[tuple[Any, ...]] = tuple(threading.Lock() for _ in range(64))
 
     def __post_init__(self) -> None:
         self.config = normalize_strm115_config(self.config)
@@ -174,7 +189,7 @@ class Strm115Service:
             cid, prefix, offset = str(cursor.get("cid") or ""), str(cursor.get("prefix") or ""), int(cursor.get("offset") or 0)
             if not cid:
                 continue
-            self._emit("strm115_scan", "扫描目录。", path=prefix or "/", offset=offset, remainingDirectories=len(pending))
+            self._emit("strm115_scan", "扫描目录。", path=prefix or "/", offset=offset, scanned=scanned, videos=videos, created=created, updated=updated, unchanged=unchanged, failed=failed, pages=pages, remainingDirectories=len(pending) + 1, elapsedMs=round((time.monotonic() - started) * 1000))
             page = self.drive.list_directory_page(cid, offset=offset)
             pages += 1
             for row in page.get("items", []):
@@ -224,7 +239,7 @@ class Strm115Service:
                     self._file_event("STRM 写入失败。", level="error", path=str(relative_path), error=str(exc))
             if page.get("hasMore"):
                 pending.append({"cid": cid, "prefix": prefix, "offset": int(page.get("nextOffset") or offset)})
-            self._emit("strm115_progress", "本批同步进度。", path=prefix or "/", scanned=scanned, videos=videos, created=created, updated=updated, unchanged=unchanged, failed=failed, pages=pages, remainingDirectories=len(pending))
+            self._emit("strm115_progress", "本批同步进度。", path=prefix or "/", scanned=scanned, videos=videos, created=created, updated=updated, unchanged=unchanged, failed=failed, pages=pages, remainingDirectories=len(pending), elapsedMs=round((time.monotonic() - started) * 1000))
             if pending and request_interval:
                 time.sleep(request_interval)
         complete = not pending
@@ -349,19 +364,22 @@ class Strm115Service:
         self._write_index({**index, "orphans": retained})
         return {"ok": failed == 0, "preview": False, "count": len(safe), "removed": removed, "failed": failed}
 
-    def resolve_playback_url(self, record: dict[str, Any], *, user_agent: str = "", force: bool = False) -> tuple[str, bool]:
+    def _playback_cache_key(self, pick_code: str, user_agent: str) -> str:
+        return hashlib.sha256(f"{self.drive.cookie}:{pick_code}:{user_agent}".encode()).hexdigest()
+
+    def resolve_playback_url(self, record: dict[str, Any], *, user_agent: str = "", force: bool = False, timeout: float | None = None) -> tuple[str, bool]:
         pick_code = str(record.get("pickCode") or "").strip()
         if not pick_code:
             raise RuntimeError("STRM 索引缺少 115 pick_code，请重新同步。")
         started = time.monotonic()
         self._emit("strm115_resolve_start", "解析播放直链。", name=str(record.get("name") or ""))
         now = time.time()
-        cache_key = hashlib.sha256(f"{self.drive.cookie}:{pick_code}:{user_agent}".encode()).hexdigest()
+        cache_key = self._playback_cache_key(pick_code, user_agent)
         cached = None if force else self._playback_cache.get(cache_key)
         if isinstance(cached, dict) and float(cached.get("expiresAt") or 0) > now and str(cached.get("url") or ""):
             self._emit("strm115_resolve_cache", "命中播放直链缓存。", name=str(record.get("name") or ""), cacheHit=True)
             return str(cached["url"]), True
-        url = self.drive.resolve_download_url(pick_code, user_agent=user_agent)
+        url = self.drive.resolve_download_url(pick_code, user_agent=user_agent, **({"timeout": timeout} if timeout is not None else {}))
         ttl = int(self.config.get("playbackCacheMinutes") or 0) * 60
         if ttl:
             if len(self._playback_cache) >= 512:
@@ -369,6 +387,54 @@ class Strm115Service:
             self._playback_cache[cache_key] = {"url": url, "expiresAt": now + ttl}
         self._emit("strm115_resolve_done", "播放直链解析完成。", name=str(record.get("name") or ""), elapsedMs=round((time.monotonic() - started) * 1000), cacheHit=False)
         return url, False
+
+    def _check_playback_access(self, url: str, user_agent: str) -> None:
+        request = urllib.request.Request(url, headers={"User-Agent": user_agent, "Range": "bytes=0-0", "Accept-Encoding": "identity"})
+        try:
+            with urllib.request.urlopen(request, timeout=6) as response:
+                content_type = str(response.headers.get("Content-Type") or "").lower()
+                if response.status not in (200, 206) or "text/" in content_type or "json" in content_type or not response.read(1):
+                    raise PlaybackAccessError("115 地址未返回有效视频数据。", invalid_content=True)
+        except urllib.error.HTTPError as err:
+            status = err.code
+            err.close()
+            raise PlaybackAccessError(f"115 视频读取返回 HTTP {status}。", upstream_status=status) from err
+        except (urllib.error.URLError, TimeoutError, OSError) as err:
+            raise PlaybackAccessError("115 视频读取校验超时或连接失败。") from err
+
+    def resolve_verified_playback_url(self, record: dict[str, Any], *, user_agent: str = "") -> tuple[str, bool]:
+        """Verify a single byte before redirecting; renew rejected URLs only once.
+
+        A short verification window avoids redundant handshakes during ffprobe
+        range/seek requests. Fixed lock stripes coalesce concurrent requests for
+        the same account/file/UA without serializing the entire media library.
+        """
+        pick_code = str(record.get("pickCode") or "").strip()
+        key = self._playback_cache_key(pick_code, user_agent)
+        with self._playback_locks[int(key[:8], 16) % len(self._playback_locks)]:
+            url, cache_hit = self.resolve_playback_url(record, user_agent=user_agent, timeout=6)
+            cached = self._playback_cache.get(key)
+            if cached and cached.get("url") == url and float(cached.get("verifiedUntil") or 0) > time.monotonic():
+                return url, cache_hit
+            started = time.monotonic()
+            for attempt in range(2):
+                try:
+                    self._check_playback_access(url, user_agent)
+                except PlaybackAccessError as err:
+                    cached = self._playback_cache.get(key)
+                    if cached and cached.get("url") == url:
+                        self._playback_cache.pop(key, None)
+                    if attempt or (err.upstream_status not in {401, 403, 404, 410} and not err.invalid_content):
+                        raise
+                    self._emit("strm115_resolve_retry", "视频地址不可读，已清理缓存并重新解析一次。", level="warning", name=str(record.get("name") or ""), upstreamStatus=err.upstream_status, error=str(err))
+                    url, cache_hit = self.resolve_playback_url(record, user_agent=user_agent, force=True, timeout=6)
+                else:
+                    cached = self._playback_cache.get(key)
+                    if cached and cached.get("url") == url:
+                        cached["verifiedUntil"] = time.monotonic() + 5
+                    self._emit("strm115_resolve_verified", "播放地址视频读取校验通过。", name=str(record.get("name") or ""), readBytes=1, elapsedMs=round((time.monotonic() - started) * 1000), cacheHit=cache_hit)
+                    return url, cache_hit
+        raise PlaybackAccessError("115 视频读取校验失败。")
 
     def playback_samples(self) -> list[dict[str, str]]:
         return [{"id": str(key), "name": str(row.get("name") or key)}
@@ -381,7 +447,10 @@ class Strm115Service:
         if not isinstance(record, dict):
             raise RuntimeError("请选择已同步的视频，或先执行同步。")
         start = time.monotonic()
-        url, _ = self.resolve_playback_url(record, user_agent=user_agent, force=True)
+        try:
+            url, _ = self.resolve_playback_url(record, user_agent=user_agent, force=True)
+        except Exception as err:
+            raise PlaybackTestError("resolve", str(err)) from err
         resolve_ms = round((time.monotonic() - start) * 1000)
         request = urllib.request.Request(url, headers={"User-Agent": user_agent, "Range": "bytes=0-1023"})
         try:
@@ -390,12 +459,12 @@ class Strm115Service:
                 content_type = str(response.headers.get("Content-Type") or "").lower()
                 sample = response.read(1024)
                 if status not in (200, 206) or not sample or "text/html" in content_type or "json" in content_type:
-                    raise RuntimeError("直链返回的不是有效视频数据。")
+                    raise PlaybackTestError("read", "直链返回的不是有效视频数据。")
                 ranged = status == 206 and str(response.headers.get("Content-Range") or "").startswith("bytes 0-")
         except urllib.error.HTTPError as err:
-            raise RuntimeError(f"直链已解析，但视频读取返回 HTTP {err.code}；请检查账号与播放网络。") from err
+            raise PlaybackTestError("read", f"直链已解析，但视频读取返回 HTTP {err.code}；请检查账号与播放网络。") from err
         except (urllib.error.URLError, TimeoutError) as err:
-            raise RuntimeError("直链已解析，但视频数据读取失败；请检查播放网络。") from err
+            raise PlaybackTestError("read", "直链已解析，但视频数据读取失败；请检查播放网络。") from err
         return {"ok": True, "fileName": str(record.get("name") or file_id), "readBytes": len(sample),
                 "rangeSupported": ranged, "elapsedMs": round((time.monotonic() - start) * 1000),
                 "resolveMs": resolve_ms,

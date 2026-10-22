@@ -1,11 +1,11 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
-const source=fs.readFileSync('runtime/script.js','utf8');
+const source=fs.readFileSync('runtime/missing.js','utf8');
 function setup(fetcher=async()=>({})) {
- const nodes=new Map(); const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',innerHTML:'',textContent:'',hidden:false,removeAttribute(k){delete this[k]},querySelector(s){return node(id+s)}});return nodes.get(id)};
+ const nodes=new Map(); const node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',innerHTML:'',textContent:'',hidden:false,dataset:{},listeners:{},addEventListener(event,callback){this.listeners[event]=callback},removeAttribute(k){delete this[k]},querySelector(s){return node(id+s)}});return nodes.get(id)};
  const state={missingRows:[],missingSummary:{scannedAt:'2026-09-18',scannedSeries:5},missingScannedOnce:true,missingWarnings:[],config:{}};
  const elements={missingList:node('list'),missingFeedback:node('feedback'),missingScanBtn:node('scan'),missingSearch:node('search'),missingStatus:node('filter')};elements.missingStatus.value='all';
  const ctx={appState:state,elements,document:{getElementById:node},formatDate:String,escapeHtml:s=>String(s).replaceAll('<','&lt;'),buildEmbyPrimaryPosterUrl:()=>'',inviteApiFetch:fetcher,URLSearchParams,window:{setTimeout:r=>r()},addSyncEvent:()=>{}};
- vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('let missingListRequest'),source.indexOf('function persistLocalState'))+';this.api={renderMissing,missingNotice,loadMissingList,pollMissingScanStatus,resumeMissingScanIfRunning};',ctx);
+ vm.createContext(ctx);vm.runInContext(source+';this.api={renderMissing,missingNotice,loadMissingList,pollMissingScanStatus,resumeMissingScanIfRunning,missingSeasonGroups,missingRange,missingWholeSeason,missingTotals,missingFilteredRows,bindMissingWorkspace};',ctx);
  return {state,elements,node,api:ctx.api};
 }
 test('filtered empty state never claims library is complete',()=>{const c=setup();c.elements.missingSearch.value='notfound';c.api.renderMissing();assert(c.elements.missingList.innerHTML.includes('没有符合条件'));assert(!c.elements.missingList.innerHTML.includes('未发现需要处理'));});
@@ -20,3 +20,31 @@ const detail=fs.readFileSync('runtime/missing-detail.js','utf8');
 const detailApi=vm.runInNewContext(detail+';({missingDetailLabels,missingDetailContent})',{escapeHtml:s=>String(s).replaceAll('<','&lt;')});
 test('dialog shows full episode set and filters season without cross-season leakage',()=>{const row={status:'missing',missingLabels:Array.from({length:40},(_,i)=>`S01E${i+1}`).concat(['S02E01']),seasonRows:[]};assert(detailApi.missingDetailContent(row).includes('S01E40'));assert.equal(detailApi.missingDetailLabels(row,'missing','2').join(','),'S02E01');assert(!detailApi.missingDetailContent(row,'2').includes('S01E40'));});
 test('review never exposes unconfirmed labels as confirmed missing or copyable',()=>{const row={status:'review',missingLabels:['S01E01'],referenceMissingLabels:['S01E01'],seasonRows:[{seasonNo:1}]};assert.equal(detailApi.missingDetailLabels(row,'missing').length,0);assert(detailApi.missingDetailContent(row).includes('待核对'));assert.equal(detailApi.missingDetailLabels(row,'reference').length,1);});
+
+test('multi-season summary uses whole-series totals and keeps every season',()=>{const c=setup();const row={seriesName:'唐朝诡事录',status:'missing',missingLabels:Array.from({length:40},(_,i)=>`S03E${i+1}`).concat(Array.from({length:21},(_,i)=>`S04E${i+1}`)),seasonRows:[{seasonNo:1,existingCount:36,airedCount:36},{seasonNo:2,existingCount:40,airedCount:40},{seasonNo:3,existingCount:0,airedCount:40},{seasonNo:4,existingCount:0,airedCount:21}]};c.state.missingRows=[row];c.api.renderMissing();const html=c.elements.missingList.innerHTML;assert(html.includes('全剧本地 76 集 / 已播 137 集'));assert(html.includes('缺第 1–40 集'));assert(html.includes('缺第 1–21 集'));});
+test('ranges preserve gaps and deduplicate numbers',()=>{const c=setup();assert.equal(c.api.missingRange([1,2,2,3,7,9,10]),'1–3、7、9–10');});
+test('unknown identity uses unknown values rather than zero inventory',()=>{const c=setup();c.state.missingRows=[{status:'match_failed',seriesName:'unknown',seasonRows:[]}];c.api.renderMissing();assert(c.elements.missingList.innerHTML.includes('本地 — 集 / 已播 —'));});
+test('sorting and filtering preserve original row index for actions',()=>{const c=setup();const rows=[{status:'missing',seriesName:'B',missingLabels:['S01E01']},{status:'missing',seriesName:'A',missingLabels:['S01E01','S01E02']},{status:'review',seriesName:'C',missingLabels:['S01E01','S01E02','S01E03']}];assert.equal(c.api.missingFilteredRows(rows,{sort:'count_desc'})[0].index,1);assert.equal(c.api.missingFilteredRows(rows,{query:'C',status:'review'})[0].index,2);});
+test('whole-season filter compares actual aired episode set',()=>{const c=setup();const whole={status:'missing',seasonRows:[{airedEpisodes:[1,2],missingEpisodes:[1,2]}]},part={status:'missing',seasonRows:[{airedEpisodes:[1,2],missingEpisodes:[2]}]};assert.equal(c.api.missingFilteredRows([part,whole],{pattern:'whole'}).length,1);assert.equal(c.api.missingFilteredRows([part,whole],{pattern:'scattered'})[0].index,0);});
+test('result refresh describes snapshot instead of claiming live inventory',()=>{const c=setup();c.api.renderMissing();assert(!c.node('missing-cache-info').textContent.includes('实时'));assert(c.node('missing-scan-summary').textContent.includes('刷新结果不重新扫描'));});
+test('uncertain local episodes are not displayed as verified inventory',()=>{const row={status:'review',referenceMissingLabels:['S01E02'],seasonRows:[{seasonNo:1,existingEpisodes:[1],airedEpisodes:[1,2]}]};const html=detailApi.missingDetailContent(row);assert(html.includes('本地待核对'));assert(!html.includes('md-episode md-existing'));assert(!html.includes('md-episode md-missing'));});
+
+test('initial missing requests wait for authentication without a false failure notice',async()=>{const code=source+';this.api={loadMissingList,resumeMissingScanIfRunning};';let calls=0;const state={};const context={document:{},appState:state,isAdminReady:()=>false,inviteApiFetch:()=>{calls++;throw Error('not ready')}};vm.createContext(context);vm.runInContext(code,context);await context.api.loadMissingList();await context.api.resumeMissingScanIfRunning();assert.equal(calls,0);assert.equal(state.missingNotice,undefined);});
+
+test('missing resource action uses exact TMDB identity and never downloads',async()=>{const state={moviePilotConfig:{enabled:true,baseUrl:'http://mp',hasApiToken:true},config:{},missingRows:[]};let opened;const context={appState:state,document:{getElementById:()=>null},openMoviePilotResources:async(detail,item)=>{opened={detail,item}}};vm.createContext(context);vm.runInContext(source+';this.act=handleMissingAction;',context);await context.act('resource',{seriesName:'剧集',year:'2026',tmdbId:'211089',status:'missing'});assert.equal(opened.detail.tmdbId,'211089');assert.equal(opened.detail.mediaType,'tv');opened=undefined;await context.act('resource',{seriesName:'身份未确认',tmdbId:''});assert.equal(opened,undefined);});
+
+test('subscription identity supports MoviePilot v3 and rejects same-number Douban records',()=>{const ctx={document:{}};vm.createContext(ctx);vm.runInContext(source+';this.id=missingSubscriptionTmdbId;',ctx);assert.equal(ctx.id({media_source:'themoviedb',media_id:'211089'}),'211089');assert.equal(ctx.id({tmdb_id:211089}),'211089');assert.equal(ctx.id({media_source:'douban',media_id:'211089'}),'');assert.equal(ctx.id({name:'same title'}),'');});
+
+
+test('panel filters and reset keep original identity and restore all rows',()=>{
+ const c=setup();c.node('missing-pattern').value='all';c.node('missing-sort').value='priority';
+ c.state.missingRows=[{seriesName:'A',status:'missing',missingLabels:['S01E01'],seasonRows:[{airedEpisodes:[1],missingEpisodes:[1]}]},{seriesName:'B',status:'review'}];
+ c.api.bindMissingWorkspace();const click=button=>c.node('view-missing').listeners.click({target:{closest:()=>button}});
+ click({dataset:{missingPattern:'whole'}});assert.equal(c.node('missing-pattern').value,'whole');assert(c.node('missing-result-count').textContent.startsWith('1 部'));
+ c.elements.missingSearch.value='no match';c.elements.missingStatus.value='review';
+ click({id:'missing-reset-filters',dataset:{}});assert.equal(c.elements.missingSearch.value,'');assert.equal(c.elements.missingStatus.value,'all');assert.equal(c.node('missing-pattern').value,'all');assert(c.node('missing-result-count').textContent.startsWith('2 部'));
+});
+test('poster buttons use original row identity after sorting and expose dialog entry',()=>{
+ const c=setup();c.node('missing-sort').value='name';c.state.missingRows=[{seriesName:'B',status:'missing'},{seriesName:'A',status:'review'}];c.api.renderMissing();
+ const html=c.elements.missingList.innerHTML;assert(html.indexOf('data-missing-detail="1"')<html.indexOf('data-missing-detail="0"'));assert(html.includes('aria-label="查看 A 缺集详情"'));assert(html.includes('aria-haspopup="dialog"'));
+});

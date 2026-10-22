@@ -446,6 +446,8 @@ class MoviePilotServiceAdapterTests(unittest.TestCase):
 
     def test_resolve_media_identity_uses_safe_metadata_search_for_platform_card(self):
         def transport(method, url, headers, payload, timeout):
+            if '/media/search?' in url:
+                raise MoviePilotHttpError(404)
             if method == "GET":
                 return {"tools": [{"name": "search_media", "description": "Search movie metadata", "inputSchema": {"properties": {"keyword": {"type": "string"}}}}]}
             return {"content": [{"type": "text", "text": json.dumps({"items": [
@@ -803,7 +805,7 @@ class MoviePilotSearchApiTests(unittest.TestCase):
         self.assertEqual(
             [
                 ("search_torrents", {"tmdb_id": 1086922, "media_type": "tv"}),
-                ("get_search_results", {"page": 1}),
+                ("get_search_results", {"page": 1, "tmdb_id": 1086922, "media_type": "tv"}),
             ],
             [call.args for call in adapter.invoke_named_tool.call_args_list],
         )
@@ -877,3 +879,148 @@ class MoviePilotSearchApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MoviePilotCatalogCompatibilityTests(unittest.TestCase):
+    def adapter(self, transport):
+        return MoviePilotServiceAdapter({'baseUrl':'http://moviepilot','apiToken':'token'}, transport=transport)
+
+    def test_catalog_uses_rest_without_requiring_legacy_search_tool(self):
+        calls=[]
+        def transport(method,url,headers,payload,timeout):
+            calls.append((method,url,payload))
+            return {'success':True,'data':[{'tmdb_id':42,'title':'作品','year':'2024','type':'电影'}]}
+        result=self.adapter(transport).search_catalog('作品 & X')
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['tool'],'media.search')
+        from urllib.parse import urlsplit,parse_qs
+        self.assertEqual(parse_qs(urlsplit(calls[0][1]).query)['title'],['作品 & X'])
+        self.assertEqual(calls[0][0],'GET');self.assertEqual(len(calls),1)
+
+    def test_catalog_falls_back_only_on_missing_route(self):
+        adapter=self.adapter(lambda *args: (_ for _ in ()).throw(MoviePilotHttpError(404)))
+        with patch.object(adapter,'query_search_tool',return_value={'ok':True}) as fallback:
+            self.assertTrue(adapter.search_catalog('作品')['ok']);fallback.assert_called_once_with('作品')
+        adapter=self.adapter(lambda *args: (_ for _ in ()).throw(MoviePilotHttpError(401)))
+        with patch.object(adapter,'query_search_tool') as fallback:
+            with self.assertRaises(MoviePilotHttpError):adapter.search_catalog('作品')
+            fallback.assert_not_called()
+
+    def gateway(self, result):
+        self.calls=[]
+        self.requests=[]
+        branches={'moviepilot_api':['subscription.list','subscription.status.update','subscription.search','subscription.delete','subscription.add','search.torrents','search.results','download.add','transfer.history'],
+                  'downloader_operation':['tasks.list','tasks.start','tasks.stop','tasks.delete']}
+        def transport(method,url,headers,payload,timeout):
+            if url.endswith('/mcp/tools'):
+                return {'tools':[{'name':name,'inputSchema':{'oneOf':[{'title':op,'description':'Effect: safe_read.' if op in ['subscription.list','transfer.history','tasks.list','search.torrents','search.results'] else 'Effect: reversible_write.'} for op in operations]}} for name,operations in branches.items()]}
+            self.calls.append(payload)
+            self.requests.append((method,url,payload,timeout))
+            return {'success':True,'data':{'result':result}}
+        return self.adapter(transport)
+
+    def test_gateway_list_unwraps_and_filters_without_weakening_tool_safety(self):
+        adapter=self.gateway({'success':True,'data':[{'id':1,'name':'正常','state':'R','type':'电影'},{'id':2,'name':'暂停','state':'S','type':'电视剧'}]})
+        result=adapter.invoke_named_tool('query_subscribes',{'status':'S','media_type':'tv','page':1})
+        self.assertTrue(result['ok']);self.assertEqual([row['id'] for row in result['result']],[2])
+        self.assertEqual(self.calls[0]['arguments']['operation_id'],'subscription.list')
+        self.assertFalse(MoviePilotServiceAdapter.is_read_tool('moviepilot_api','Mixed read and write gateway',{}))
+
+    def test_gateway_download_controls_target_one_task_and_do_not_delete_files_by_default(self):
+        adapter=self.gateway({'success':True,'data':{'accepted':True}})
+        adapter.invoke_named_tool('update_download_tasks',{'hash':'abcdef123456','downloader':'qbit','action':'stop'})
+        self.assertEqual(self.calls[0]['arguments'],{'action':'tasks.stop','arguments':{'task_id':'abcdef123456'},'client':'qbit'})
+        adapter.invoke_named_tool('delete_download_tasks',{'hash':'abcdef123456'})
+        self.assertFalse(self.calls[1]['arguments']['arguments']['delete_files'])
+
+    def test_gateway_failure_is_not_reported_as_empty_success(self):
+        adapter=self.gateway({'success':False,'message':'private token secret'})
+        result=adapter.invoke_named_tool('query_download_tasks',{'status':'all'})
+        self.assertFalse(result['ok']);self.assertNotIn('secret',str(result))
+        count=len(self.calls)
+        self.assertFalse(adapter.invoke_named_tool('unknown_delete',{})['ok'])
+        self.assertEqual(len(self.calls),count)
+
+    def test_gateway_subscription_keeps_canonical_identity_and_never_uses_tmdb_as_douban(self):
+        adapter=self.gateway({'success':True,'data':{'subscribe_id':7}})
+        response=adapter.invoke_named_tool('add_subscribe',{'title':'作品','year':'2024','media_type':'tv','tmdb_id':42,'season':2})
+        self.assertTrue(response['ok']);self.assertFalse(response['readOnly'])
+        body=self.calls[0]['arguments']['body']
+        self.assertEqual((body['media_id'],body['media_source'],body['type'],body['season']),('42','themoviedb','电视剧',2))
+        self.assertFalse(adapter.query_named_read_tool('add_subscribe',{})['ok'])
+        self.assertEqual(len(self.calls),1)
+
+    def test_gateway_torrent_search_is_read_only_and_filters_the_cache(self):
+        rows=[{'media_info':{'tmdb_id':42},'torrent_info':{'torrent_url':f'ref:{i}','site_name':'站点','title':f'资源{i}'},'meta_info':{'resolution':'2160p' if i%2 else '1080p'}} for i in range(120)]
+        adapter=self.gateway({'success':True,'data':{'results':rows}})
+        response=adapter.invoke_named_tool('search_torrents',{'tmdb_id':42,'media_type':'movie'})
+        self.assertTrue(response['readOnly'])
+        from urllib.parse import urlsplit,parse_qs
+        self.assertEqual(urlsplit(self.requests[0][1]).path,'/api/v1/search/media/42')
+        self.assertEqual(parse_qs(urlsplit(self.requests[0][1]).query),{'media_source':['themoviedb'],'mtype':['电影']})
+        self.assertEqual(self.requests[0][3],180)
+        response=adapter.invoke_named_tool('get_search_results',{'page':2,'resolution':'2160p'})
+        self.assertEqual(response['result']['total_count'],60)
+        self.assertEqual(len(response['result']['results']),10)
+        self.assertTrue(self.requests[1][1].endswith('/search/last/context'))
+
+    def test_gateway_download_requires_original_cached_candidate(self):
+        adapter=self.gateway({'success':True,'data':{'results':[{'media_info':{'media_id':'42','media_source':'themoviedb'},'torrent_info':{'torrent_url':'ref:1','title':'资源','site':1}}]}})
+        response=adapter.invoke_named_tool('add_download_tasks',{'torrent_url':'ref:1','downloader':'qbit'})
+        self.assertTrue(response['ok'])
+        self.assertEqual(self.calls[-1],{'torrent_in':{'torrent_url':'ref:1','title':'资源','site':1},'media_id':'42','media_source':'themoviedb','downloader':'qbit'})
+        self.assertTrue(self.requests[-1][1].endswith('/download/add'))
+        count=len(self.calls)
+        response=adapter.invoke_named_tool('add_download_tasks',{'torrent_url':'untrusted-or-stale'})
+        self.assertFalse(response['ok']);self.assertEqual(len(self.calls),count+1)
+        self.assertTrue(self.requests[-1][1].endswith('/search/last/context'))
+
+    def test_torrent_cache_does_not_include_unknown_or_other_media_identity(self):
+        result=MoviePilotServiceAdapter.normalize_torrent_results({'results':[
+            {'media_info':{'media_id':42,'media_source':'themoviedb'},'torrent_info':{'torrent_url':'correct'}},
+            {'media_info':{'media_id':42,'media_source':'douban'},'torrent_info':{'torrent_url':'wrong-source'}},
+            {'media_info':{},'torrent_info':{'torrent_url':'unknown'}},
+        ]},tmdb_id='42')
+        self.assertEqual([row['reference'] for row in result['items']],['correct'])
+
+    def test_v3_torrent_enclosures_have_opaque_references_and_can_be_downloaded(self):
+        torrent={'enclosure':'https://site.example/torrent?passkey=secret','title':'资源','site':1,'site_cookie':'private'}
+        adapter=self.gateway({'success':True,'data':{'results':[{'media_info':{'tmdb_id':42},'torrent_info':torrent}]}})
+        cache=adapter.invoke_named_tool('get_search_results',{'page':1,'tmdb_id':42})
+        rows=adapter.normalize_torrent_results(cache['result'],tmdb_id='42')['items']
+        self.assertEqual(len(rows),1)
+        self.assertTrue(rows[0]['reference'].startswith('mp:'))
+        self.assertNotIn('secret',str(rows));self.assertNotIn('private',str(rows))
+        result=adapter.invoke_named_tool('add_download_tasks',{'torrent_url':rows[0]['reference']})
+        self.assertTrue(result['ok']);self.assertEqual(self.calls[-1]['torrent_in'],torrent)
+
+    def test_identity_filter_is_applied_before_paginating_and_counting_v3_results(self):
+        rows=[{'media_info':{'tmdb_id':42,'type':'电影'},'torrent_info':{'enclosure':str(i),'title':'当前资源'}} for i in range(70)]
+        rows+=[{'media_info':{'tmdb_id':43,'type':'电影'},'torrent_info':{'enclosure':str(i),'title':'其他资源'}} for i in range(70)]
+        adapter=self.gateway({'success':True,'data':{'results':rows}})
+        result=adapter.invoke_named_tool('get_search_results',{'page':2,'tmdb_id':42,'media_type':'movie'})
+        normalized=adapter.normalize_torrent_results(result['result'],tmdb_id='42')
+        self.assertEqual(normalized['totalCount'],70);self.assertEqual(normalized['totalPages'],2)
+        self.assertEqual(len(normalized['items']),20)
+
+    def test_failed_resource_search_without_cache_is_an_error_not_an_empty_success(self):
+        handler=MagicMock()
+        handler._read_json_body.return_value={'title':'作品','tmdbId':'42','mediaType':'movie'}
+        handler._moviepilot_effective_config.return_value=({'enabled':True},'')
+        adapter=MagicMock()
+        adapter.invoke_named_tool.side_effect=[{'ok':False,'message':'站点搜索超时'},{'ok':True,'result':{}}]
+        with patch.object(dev_server,'MoviePilotServiceAdapter',return_value=adapter) as cls:
+            cls.normalize_torrent_results.return_value={'items':[],'filters':{},'totalCount':0,'page':1,'totalPages':1}
+            dev_server.AppHandler._handle_moviepilot_resource_search(handler)
+        self.assertEqual(handler._send_json.call_args.args[0],502)
+        self.assertIn('超时',handler._send_json.call_args.args[1]['error'])
+
+    def test_resource_pagination_does_not_restart_all_site_searches(self):
+        handler=MagicMock()
+        handler._read_json_body.return_value={'title':'作品','tmdbId':'42','mediaType':'movie','page':2,'refresh':False}
+        handler._moviepilot_effective_config.return_value=({'enabled':True},'')
+        adapter=MagicMock();adapter.invoke_named_tool.return_value={'ok':True,'result':{}}
+        with patch.object(dev_server,'MoviePilotServiceAdapter',return_value=adapter) as cls:
+            cls.normalize_torrent_results.return_value={'items':[],'filters':{},'totalCount':0,'page':2,'totalPages':2}
+            dev_server.AppHandler._handle_moviepilot_resource_search(handler)
+        self.assertEqual(handler._send_json.call_args.args[0],200)
+        adapter.invoke_named_tool.assert_called_once_with('get_search_results',{'page':2,'tmdb_id':42,'media_type':'movie'})

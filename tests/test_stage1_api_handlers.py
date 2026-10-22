@@ -517,7 +517,9 @@ class Stage1ApiHandlerTests(unittest.TestCase):
 
         self.assertEqual(save_handler.responses[0][0], 200)
         self.assertTrue(get_handler.responses[0][1]["aiConfig"]["enabled"])
-        self.assertEqual(get_handler.responses[0][1]["aiConfig"]["apiKey"], "sk-test")
+        self.assertNotIn("apiKey", get_handler.responses[0][1]["aiConfig"])
+        self.assertTrue(get_handler.responses[0][1]["aiConfig"]["hasApiKey"])
+        self.assertNotIn("sk-test", str(get_handler.responses[0][1]))
 
 
 if __name__ == "__main__":

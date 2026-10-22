@@ -14,7 +14,7 @@ for (const status of ['success', 'failed']) {
     };
     let refreshed = 0;
     const render = runInNewContext(source.slice(source.indexOf('  function renderOperations('), source.indexOf('  function scheduleOperationPoll(')) + '\nrenderOperations', {
-      state, $: () => null, activeView: () => 'infra-docker', toast: () => {},
+      clearTimeout, state, $: () => null, activeView: () => 'infra-docker', toast: () => {},
       renderDocker: () => {}, updateProgressStrip: () => {}, scheduleOperationPoll: () => {},
       renderUpdateToolbar: () => {}, loadDockerInventory: async force => { assert.equal(force, true); refreshed++; },
     });

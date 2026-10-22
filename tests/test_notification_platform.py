@@ -58,7 +58,7 @@ class NotificationPlatformTests(unittest.TestCase):
 
         self.assertEqual(
             config["templates"]["telegram"]["playback.start"],
-            "{{title_line}}\n\n{{user_line}}\n{{playback_method_line}}\n{{media_spec_line}}\n━━━━━━━━━━━━━━━━━━━━\n📋 播放数据\n{{rating_line}}\n{{progress_line}}\n\n🛋️ 终端状态\n{{device_line}}\n{{ip_line}}\n{{time_line}}\n\n━━━━━━━━━━━━━━━━━━━━\n{{overview_line}}",
+            "{{title_line}}\n\n{{user_line}}\n{{device_line}}\n{{playback_summary_line}}\n\n{{progress_line}}\n{{rating_line}}\n\n{{overview_line}}\n\n{{ip_line}}\n{{time_line}}",
         )
         self.assertEqual(config["templates"]["telegram"]["library.single"], "自定义 {{title}}")
 
@@ -213,7 +213,7 @@ class NotificationPlatformTests(unittest.TestCase):
             },
         )
 
-        self.assertEqual(preview["previewText"], "🟢 【正在播放】云深不知梦 - S1, Ep1 - 特别篇：逐冥之役")
+        self.assertEqual(preview["previewText"], "🟢 开始播放\n\n光阴之外\n第 1 季 · 第 29 集 · 苹果有毒")
 
     def test_notification_capabilities_exposes_real_events_and_templates(self):
         capabilities = notification_capabilities()

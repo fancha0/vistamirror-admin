@@ -126,3 +126,78 @@ body.vistamirror-fig1-skin .main-content[data-active-view="ai-config"] > .topbar
 @media(max-width:600px){.ai-agent-lab{padding:18px}.ai-agent-actions span{flex-basis:100%}}
 
 .ai-agent-examples,.ai-agent-history{display:flex;gap:8px;flex-wrap:wrap}.ai-agent-examples button{font-size:12px}.ai-agent-history{margin-top:12px;flex-direction:column}.ai-agent-history button{text-align:left;white-space:normal}.ai-agent-approval{padding:18px;border:1px solid #a9c7ff;border-radius:14px;background:#f0f6ff}.ai-agent-approval[hidden]{display:none}.ai-agent-approval strong{font-weight:600}.ai-agent-lab details summary{cursor:pointer;color:#58779b;font-size:13px}
+
+/* Compact settings layout, scoped to prevent shared form styles from overriding it. */
+#view-ai-config { --ai-muted:#71829a; --ai-line:#e1e8f2; }
+#view-ai-config .ai-page-head { margin:4px 0 18px; gap:16px; }
+#view-ai-config .ai-page-head h2 { font-size:24px; font-weight:600; margin:4px 0 6px; }
+#view-ai-config .ai-eyebrow { font-family:inherit; font-size:11px; letter-spacing:.5px; }
+#view-ai-config .ai-nav { gap:12px; margin-bottom:18px; }
+#view-ai-config .ai-nav button { position:relative; padding:12px 16px; gap:10px; border-radius:12px; min-height:68px; }
+#view-ai-config .ai-nav button[aria-selected="true"] { border-color:#8eb2fa; box-shadow:inset 0 -2px #497af2; }
+#view-ai-config .ai-nav-icon { width:32px; height:32px; border-radius:9px; font-size:20px; }
+#view-ai-config .ai-nav strong { font-size:13px; font-weight:500; }
+#view-ai-config .ai-nav small { margin-top:3px; font-size:11px; }
+#view-ai-config .ai-state { padding:3px 7px; border-radius:6px; background:#f2f5fa; }
+#view-ai-config .ai-state[data-status="saved"] { background:#edf8f3; }
+#view-ai-config .ai-state[data-status="dirty"] { background:#fff6e5; }
+#view-ai-config .ai-layout { grid-template-columns:minmax(0,1fr) 280px; gap:18px; }
+#view-ai-config .ai-panels,#view-ai-config .ai-side { min-width:0; }
+#view-ai-config .ai-side { position:sticky; top:18px; }
+#view-ai-config .ai-config-card,#view-ai-config .ai-test-card,#view-ai-config .ai-help-card,#view-ai-config .ai-agent-lab { border-radius:14px; }
+#view-ai-config .ai-card-head { padding:18px 22px; }
+#view-ai-config h3 { font-size:17px; font-weight:500; margin:4px 0 6px; }
+#view-ai-config .ai-card-body { padding:20px 22px; gap:16px; }
+#view-ai-config .ai-toggle { padding:12px 14px; }
+#view-ai-config .ai-form-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:4px 0 0; padding-top:16px; border-top:1px solid var(--ai-line); font-size:13px; font-weight:500; }
+#view-ai-config .ai-form-heading span { color:var(--ai-muted); font-size:11px; font-weight:400; }
+#view-ai-config .field { gap:6px; }
+#view-ai-config .field > span,#view-ai-config .field > label { font-size:12px; font-weight:500; }
+#view-ai-config .field input,#view-ai-config .field select { height:40px; border-radius:8px; font-size:13px; font-weight:400; }
+#view-ai-config .field small,#view-ai-config .ai-note { font-size:11px; line-height:1.65; }
+#view-ai-config .field input::placeholder,#view-ai-config .field textarea::placeholder { color:#91a0b5; }
+#view-ai-config .eye-btn { height:40px; width:40px; border:1px solid var(--ai-line); border-radius:8px; background:#fff; color:#55769f; }
+#view-ai-config .ai-model-input-shell { padding-left:10px; border-radius:8px; }
+#view-ai-config .field .ai-model-input-shell input { height:40px; }
+#view-ai-config .ai-model-input-shell:focus-within { border-color:#7ba5f7; box-shadow:0 0 0 3px #497af218; }
+#view-ai-config .ai-model-icon-btn { color:#497af2; }
+#view-ai-config .ai-model-option[aria-selected="true"],#view-ai-config .ai-model-option.is-active,#view-ai-config .ai-model-option:hover { background:#edf3ff; color:#386cce; }
+#view-ai-config .ai-advanced { padding:12px 14px; }
+#view-ai-config .ai-card-footer { position:sticky; bottom:0; z-index:5; padding:14px 22px; border-radius:0 0 14px 14px; background:#fcfdfff5; backdrop-filter:blur(10px); }
+#view-ai-config .primary-btn,#view-ai-config .ghost-btn { min-height:36px; padding:8px 12px; border-radius:8px; font-size:12px; font-weight:500; transition:background .15s,border-color .15s; }
+#view-ai-config .primary-btn:hover:not(:disabled) { background:#386ce1; border-color:#386ce1; }
+#view-ai-config .ghost-btn:hover:not(:disabled) { background:#f3f7fe; border-color:#b9cef0; }
+#view-ai-config .ai-test-card,#view-ai-config .ai-help-card { padding:18px; }
+#view-ai-config .ai-test-card > p,#view-ai-config .ai-help-card p { margin:8px 0; font-size:12px; line-height:1.7; }
+#view-ai-config .ai-test-target { margin-top:14px; padding:12px 0; gap:5px; }
+#view-ai-config .ai-test-result { border:1px solid var(--ai-line); border-radius:9px; margin-top:14px; padding:12px; background:#f6f8fc; }
+#view-ai-config .ai-test-result[data-state="success"] { background:#effaf5; border-color:#d3eee1; }
+#view-ai-config .ai-test-result[data-state="error"] { background:#fff4f3; border-color:#f0d7d4; }
+#view-ai-config .ai-test-result[data-state="busy"] { background:#eff5ff; border-color:#d8e6ff; }
+#view-ai-config .ai-help-foot { margin-top:12px; }
+#view-ai-config .ai-agent-lab { margin-top:18px; padding:22px; gap:16px; }
+#view-ai-config .ai-agent-lab > div:first-child p { max-width:850px; font-size:12px; margin:6px 0; }
+#view-ai-config #ai-agent-question { min-height:108px; font-family:inherit; font-size:13px; line-height:1.7; }
+#view-ai-config .ai-agent-actions { gap:8px; }
+#view-ai-config .ai-agent-actions span { margin-left:auto; font-size:11px; }
+#view-ai-config #ai-agent-steps:empty,#view-ai-config #ai-agent-answer:empty { display:none; }
+#view-ai-config #ai-agent-steps { padding:0; list-style:decimal inside; display:grid; gap:6px; }
+#view-ai-config #ai-agent-steps li { padding:8px 12px; border-radius:8px; background:#f3f7fc; overflow-wrap:anywhere; font-size:12px; }
+#view-ai-config .ai-agent-answer { padding:14px 16px; border:1px solid var(--ai-line); border-radius:10px; background:#fcfdff; font-size:13px; }
+@media(min-width:1550px) { #view-ai-config .ai-layout { grid-template-columns:minmax(0,1fr) 310px; } }
+@media(max-width:1050px) { #view-ai-config .ai-layout { grid-template-columns:1fr; } #view-ai-config .ai-side { position:static; grid-template-columns:1fr 1fr; } }
+@media(max-width:600px) {
+  #view-ai-config .ai-nav { gap:6px; }
+  #view-ai-config .ai-nav button { min-height:92px; padding:10px; gap:6px; }
+  #view-ai-config .ai-nav-icon { width:26px; height:26px; }
+  #view-ai-config .ai-nav button > span:nth-child(2) { width:100%; }
+  #view-ai-config .ai-nav small { display:none; }
+  #view-ai-config .ai-state { margin-left:0; font-size:10px; padding:2px 5px; }
+  #view-ai-config .ai-side { grid-template-columns:1fr; }
+  #view-ai-config .ai-card-head,#view-ai-config .ai-card-body,#view-ai-config .ai-card-footer,#view-ai-config .ai-agent-lab { padding:16px; }
+  #view-ai-config .ai-two,#view-ai-config .ai-param-grid { grid-template-columns:1fr; }
+  #view-ai-config .field input,#view-ai-config .field select,#view-ai-config #ai-agent-question { font-size:16px; }
+  #view-ai-config .ai-form-heading span { flex-basis:100%; }
+  #view-ai-config .ai-agent-actions span { margin-left:0; flex-basis:100%; }
+  #view-ai-config .ai-card-footer > div { display:grid; grid-template-columns:1fr 1fr; }
+}

@@ -222,13 +222,16 @@ class TelegramSender:
         button_text: str = "",
         button_url: str = "",
         proxy_url: str = "",
+        reply_markup: dict[str, Any] | None = None,
     ) -> None:
         payload: dict[str, Any] = {
             "chat_id": chat_id,
             "photo": photo_url,
             "caption": caption,
         }
-        if button_text and button_url:
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
+        elif button_text and button_url:
             payload["reply_markup"] = {
                 "inline_keyboard": [[{"text": button_text, "url": button_url}]],
             }
@@ -264,7 +267,8 @@ class TelegramSender:
         self.api_request(token=token, method="setMyCommands", payload={"commands": commands})
 
     def get_updates(self, *, token: str, offset: int, timeout_seconds: int = 25) -> list[dict[str, Any]]:
-        payload = {"offset": offset, "timeout": max(5, min(60, int(timeout_seconds or 25)))}
+        payload = {"offset": offset, "timeout": max(5, min(60, int(timeout_seconds or 25))),
+                   "allowed_updates": ["message", "callback_query"]}
         resp = self.api_request(token=token, method="getUpdates", payload=payload)
         result = resp.get("result")
         if isinstance(result, list):

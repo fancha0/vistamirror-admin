@@ -586,74 +586,108 @@ class LocalDockerClient:
                 status=503,
                 code="local_docker_socket_missing",
             )
-        connection = _UnixSocketHTTPConnection(self.socket_path, timeout=max(60, min(int(timeout), 1800)))
+        from .infra_pull_progress import PullGuard
+        def setting(name, default, minimum, maximum):
+            try:
+                return max(minimum, min(float(os.environ.get(name, default)), maximum))
+            except (ValueError, TypeError):
+                return default
+        total = setting('APP_DOCKER_PULL_TOTAL_SECONDS', timeout, 1, 7200)
+        stall = setting('APP_DOCKER_PULL_STALL_SECONDS', 180, 1, 1800)
+        extraction = setting('APP_DOCKER_PULL_EXTRACT_STALL_SECONDS', 600, 1, 3600)
+        guard = PullGuard(total, stall, extraction)
+        connection = _UnixSocketHTTPConnection(self.socket_path, timeout=min(30, total))
         messages: list[str] = []
+        completed = False
+        stopped = threading.Event()
+        watcher = None
+        response = None
+        def check():
+            failure = guard.check()
+            if failure:
+                raise InfraError(failure[1], status=504, code=failure[0])
+        def consume(event):
+            nonlocal completed
+            guard.feed(event)
+            check()
+            if event.get("error"):
+                raise InfraError(f"拉取镜像失败：{event.get('error')}", status=502, code="image_pull_failed")
+            if on_event:
+                try:
+                    on_event(event)
+                except Exception:
+                    pass
+            text = str(event.get('status') or '')
+            if text.startswith('Status:'):
+                completed = True
+            if text and not event.get('progressDetail'):
+                messages.append(text if not event.get('id') else f"{event['id']}: {text}")
+                del messages[:-50]
         try:
-            # Engine API pulls every tag when neither tag nor digest is supplied.
-            # Match `docker pull` semantics, including registries with a port.
+            connection.connect()
+            transport = connection.sock
+            # Shutdown interrupts getresponse/read1 even when Engine emits no events.
+            def watch():
+                while not stopped.wait(.25):
+                    if guard.check():
+                        try:
+                            transport.shutdown(socket.SHUT_RDWR)
+                        except OSError:
+                            pass
+                        return
+            watcher = threading.Thread(target=watch, daemon=True, name='docker-pull-watchdog')
+            watcher.start()
+            transport.settimeout(max(total, stall, extraction))
             pull_ref = str(image).strip()
             if "@" not in pull_ref and ":" not in pull_ref.rsplit("/", 1)[-1]:
                 pull_ref += ":latest"
             connection.request("POST", f"/images/create?fromImage={urllib.parse.quote(pull_ref, safe='/:@')}")
             response = connection.getresponse()
-            status = int(response.status)
-            if status >= 400:
-                detail = response.read(1024 * 1024).decode("utf-8", errors="replace").strip()
-                raise InfraError(f"本机 Docker 返回 HTTP {status}{f'：{detail}' if detail else ''}", status=502, code="local_docker_api_failed")
-            buffer = b""
+            check()
+            if int(response.status) >= 400:
+                detail = response.read(1024 * 1024).decode('utf-8', errors='replace').strip()
+                raise InfraError(f"本机 Docker 返回 HTTP {response.status}：{detail}", status=502, code='local_docker_api_failed')
+            buffer = b''
             while True:
-                try:
-                    chunk = response.read1(65536)
-                except (TimeoutError, socket.timeout) as err:
-                    raise InfraError("拉取镜像超时：网络或镜像源异常，请检查 NAS 的 Docker 代理/加速器配置。", status=504, code="image_pull_timeout") from err
+                chunk = response.read1(65536)
+                check()
                 if not chunk:
                     break
                 buffer += chunk
-                while b"\n" in buffer:
-                    raw_line, buffer = buffer.split(b"\n", 1)
-                    text = raw_line.decode("utf-8", errors="replace").strip()
-                    if not text:
-                        continue
+                if len(buffer) > 2 * 1024 * 1024:
+                    raise InfraError('镜像进度消息异常，已停止读取。', code='image_pull_invalid_stream')
+                while b'\n' in buffer:
+                    raw_line, buffer = buffer.split(b'\n', 1)
                     try:
-                        event = json.loads(text)
-                    except Exception:
+                        event = json.loads(raw_line)
+                    except (ValueError, UnicodeError):
                         continue
-                    if event.get("error"):
-                        raise InfraError(f"拉取镜像失败：{event.get('error')}", status=502, code="image_pull_failed")
-                    if on_event:
-                        try:
-                            on_event(event)
-                        except Exception:
-                            pass
-                    status_text = str(event.get("status") or "")
-                    if status_text and not event.get("progressDetail"):
-                        messages.append(status_text if not event.get("id") else f"{event.get('id')}: {status_text}")
-            for raw_line in buffer.split(b"\n"):
-                text = raw_line.decode("utf-8", errors="replace").strip()
-                if not text:
-                    continue
+                    if isinstance(event, dict):
+                        consume(event)
+            if buffer.strip():
                 try:
-                    event = json.loads(text)
-                except Exception:
-                    continue
-                if event.get("error"):
-                    raise InfraError(f"拉取镜像失败：{event.get('error')}", status=502, code="image_pull_failed")
-                if on_event:
-                    try:
-                        on_event(event)
-                    except Exception:
-                        pass
+                    event = json.loads(buffer)
+                except (ValueError, UnicodeError):
+                    event = None
+                if isinstance(event, dict):
+                    consume(event)
+            check()
+            if not completed:
+                raise InfraError('镜像流提前结束且未确认拉取完成，未进入容器切换。', code='image_pull_incomplete')
         except PermissionError as err:
-            raise InfraError(
-                "Docker Socket 无访问权限。请为 VistaMirror 设置可访问 Socket 的用户/组，或在受信任的内网环境以 root 运行该容器。",
-                status=503,
-                code="local_docker_socket_permission",
-            ) from err
-        except OSError as err:
-            raise InfraError(f"无法连接本机 Docker Socket：{err}", status=502, code="local_docker_unavailable") from err
+            raise InfraError('Docker Socket 无访问权限。', status=503, code='local_docker_socket_permission') from err
+        except (OSError, http.client.HTTPException) as err:
+            check()
+            raise InfraError(f'镜像拉取连接中断：{err}', status=502, code='local_docker_unavailable') from err
         finally:
+            stopped.set()
+            if response is not None:
+                response.close()
             connection.close()
-        return {"exitCode": 0, "output": "\n".join(messages[-12:]) or f"镜像 {image} 拉取完成"}
+            if watcher:
+                watcher.join(timeout=1)
+        return {'exitCode': 0, 'output': '\n'.join(messages[-12:]) or f'镜像 {image} 拉取完成'}
+
 
 
 class InfraCredentialCipher:
@@ -928,7 +962,8 @@ class InfraOperationManager:
                 self._phase_started_iso = _now_iso()
             self._last_key = key
             self._last_at = now
-            self._manager._update(self._operation_id, progress={
+            summary = {"pullSummary": dict(details)} if isinstance(details, dict) and "downloadedBytes" in details else {}
+            self._manager._update(self._operation_id, **summary, progress={
                 "step": str(step),
                 "percent": pct,
                 "at": _now_iso(),
@@ -1039,7 +1074,21 @@ class InfraService:
         self.runner_factory = runner_factory
         self._lock = threading.RLock()
         self.operations = InfraOperationManager(self.data_dir / "infra_operations.json", event_logger=event_logger)
+        self._update_cache_file = self.data_dir / "infra_update_cache.json"
         self._update_check_cache: dict[str, dict[str, Any]] = {}
+        try:
+            saved = json.loads(self._update_cache_file.read_text(encoding="utf-8"))
+            if saved.get("version") == 1:
+                self._update_check_cache = {
+                    key: value for key, value in saved.get("hosts", {}).items()
+                    if isinstance(value, dict) and isinstance(value.get("payload", {}).get("updates"), dict)
+                    and 0 <= time.time() - float(value.get("at") or 0) < 86400
+                }
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        self._update_refreshing: set[str] = set()
+        self._update_refresh_errors: dict[str, str] = {}
+        self._update_refresh_retry_at: dict[str, float] = {}
         self._inventory_details_cache: dict[str, dict[str, Any]] = {}
         self._update_check_locks: dict[str, threading.Lock] = {}
         self._update_revision: dict[str, int] = {}
@@ -1384,6 +1433,40 @@ class InfraService:
             "checkedAt": _now_iso(),
         })
 
+    def _save_update_cache(self) -> None:
+        # Called under _lock; atomic replacement avoids a partial snapshot on restart.
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            temporary = self._update_cache_file.with_suffix(".tmp")
+            temporary.write_text(json.dumps({"version": 1, "hosts": self._update_check_cache}), encoding="utf-8")
+            temporary.replace(self._update_cache_file)
+        except OSError:
+            pass  # A read-only data directory must not break update detection.
+
+    def image_updates_snapshot(self, host_id: str, *, force: bool = False) -> dict[str, Any]:
+        """Return the last result immediately and refresh stale results in one background job."""
+        with self._lock:
+            cached = self._update_check_cache.get(host_id)
+            stale = not cached or time.time() - float(cached.get("at") or 0) >= 600
+            if (force or stale) and host_id not in self._update_refreshing and (force or time.time() >= self._update_refresh_retry_at.get(host_id, 0)):
+                self._update_refreshing.add(host_id)
+                self._update_refresh_errors.pop(host_id, None)
+                def refresh():
+                    try:
+                        self.check_image_updates(host_id, force=True)
+                    except Exception as error:
+                        with self._lock:
+                            self._update_refresh_errors[host_id] = str(error)
+                            self._update_refresh_retry_at[host_id] = time.time() + 30
+                    finally:
+                        with self._lock:
+                            self._update_refreshing.discard(host_id)
+                threading.Thread(target=refresh, name="docker-update-check", daemon=True).start()
+            payload = copy.deepcopy(cached["payload"]) if cached else {"hostId": host_id, "updates": {}, "checkedAt": ""}
+            payload.update(cached=bool(cached), stale=stale, refreshing=host_id in self._update_refreshing,
+                           error=self._update_refresh_errors.get(host_id, ""))
+            return payload
+
     def check_image_updates(self, host_id: str, *, force: bool = False) -> dict[str, Any]:
         with self._lock:
             lock = self._update_check_locks.setdefault(host_id, threading.Lock())
@@ -1474,11 +1557,13 @@ class InfraService:
                 reason = str(by_name[name].get("UpdateBlockedReason") or "")
                 updates[name] = {"image": image, "status": status, "updateAvailable": status == "update",
                                  "canUpdate": not reason, "blockedReason": reason,
+                                 "containerId": by_name[name].get("ID", ""), "imageId": by_name[name].get("ImageID", ""),
                                  "localDigest": local[-12:], "remoteDigest": (sorted(remote)[0] if remote else "")[-12:]}
         payload = {"hostId": host_id, "updates": updates, "checkedAt": _now_iso()}
         with self._lock:
             if self._update_revision.get(host_id, 0) == revision:
-                self._update_check_cache[host_id] = {"at": now, "payload": payload}
+                self._update_check_cache[host_id] = {"at": time.time(), "payload": payload}
+                self._save_update_cache()
         return dict(payload)
 
     def _prepare_shared_image(self, image, report):
@@ -1507,7 +1592,7 @@ class InfraService:
                 entry["future"].set_exception(err)
             raise
 
-    def submit_container_update(self, host_id: str, container: str, image: str = "") -> dict[str, Any]:
+    def submit_container_update(self, host_id: str, container: str, image: str = "", *, expected_container_id: str = "") -> dict[str, Any]:
         """拉取新镜像并原地重建容器（本机）；远程主机交给 Compose 或提示手动。"""
         if not DOCKER_TARGET_PATTERN.match(str(container or "")):
             raise InfraError("容器标识格式不正确。", code="invalid_container")
@@ -1515,6 +1600,9 @@ class InfraService:
             raise InfraError("远程主机上的容器请使用所属 Compose 项目的拉取并更新。", code="remote_container_update_unsupported")
         client = self._local_docker()
         info = client.inspect_container(container)
+        if expected_container_id and (str(info.get('Id') or '') != expected_container_id
+                or (image and image != _container_image_ref(info.get('Config') or {}))):
+            raise InfraError("容器或镜像已改变，请重新选择并确认。", status=409, code="container_changed")
         client.assert_update_supported(info)
         target_image = str(image or _container_image_ref(info.get("Config") or {})).strip()
         if not DOCKER_TARGET_PATTERN.fullmatch(target_image):
@@ -1531,6 +1619,7 @@ class InfraService:
                 with self._lock:
                     self._update_revision[host_id] = self._update_revision.get(host_id, 0) + 1
                     self._update_check_cache.pop(host_id, None)
+                    self._save_update_cache()
                     self._inventory_details_cache.pop(host_id, None)
         return self.operations.submit(
             host_id=host_id,

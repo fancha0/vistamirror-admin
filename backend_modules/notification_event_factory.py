@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from .ip_locator import build_ip_display
+from .playback_notification_card import build_playback_card_fields, playback_card_template
+from .notification_platform import render_notification_template
 from .message_formatter import (
-    compose_playback_message,
     detect_event_time,
     format_episode_display_tag,
     format_episode_tag,
@@ -269,6 +270,7 @@ class PlaybackNotificationEventFactory:
         emby_config: dict[str, Any],
         bot_config: dict[str, Any],
         session_id: str = "",
+        watch_seconds: float | None = None,
     ) -> dict[str, Any]:
         session_detail = self._fetch_session_detail(emby_config=emby_config, session_id=session_id)
         if session_detail:
@@ -290,6 +292,8 @@ class PlaybackNotificationEventFactory:
         fetched_item_detail = self._fetch_item_detail(emby_config=emby_config, item_id=item_id)
         item_detail = dict(fetched_item_detail or {})
         now_playing_item = session_detail.get("NowPlayingItem") if isinstance(session_detail.get("NowPlayingItem"), dict) else {}
+        if item_id and now_playing_item.get("Id") and str(now_playing_item["Id"]) != item_id:
+            now_playing_item = {}
         payload_now_playing_item = payload.get("NowPlayingItem") if isinstance(payload.get("NowPlayingItem"), dict) else {}
         payload_item = payload.get("Item") if isinstance(payload.get("Item"), dict) else {}
         item_detail = self._merge_playback_detail(item_detail, now_playing_item)
@@ -337,7 +341,7 @@ class PlaybackNotificationEventFactory:
         series_name = self._pick_first_value(
             payload,
             [("SeriesName",), ("seriesName",), ("NowPlayingItem", "SeriesName"), ("nowPlayingItem", "seriesName"), ("Item", "SeriesName")],
-        ) or str(item_detail.get("SeriesName") or "").strip()
+        ) or str(item_detail.get("SeriesName") or series_detail.get("Name") or "").strip()
         if not item_name:
             item_name = str(item_detail.get("Name") or "").strip() or "未知内容"
 
@@ -413,29 +417,12 @@ class PlaybackNotificationEventFactory:
             payload_item=payload_item,
             payload=payload,
         )
+        overview_is_series = False
+        if not overview and content_type == "剧集":
+            overview = self._pick_item_overview(series_detail)
+            overview_is_series = bool(overview)
 
         poster_url, detail_url = self._build_item_urls(emby_config=emby_config, item_id=item_id)
-
-        caption = compose_playback_message(
-            payload=payload,
-            item_detail=item_detail,
-            action=action,
-            username=user_name,
-            series_name=series_name,
-            item_name=item_name,
-            content_type=content_type,
-            rating_text=rating_text,
-            position_sec=position_sec,
-            runtime_sec=runtime_sec,
-            percent_text=percent,
-            device_name=device_name,
-            overview=overview,
-            show_ip=bool(bot_config.get("showIp", True)),
-            show_ip_geo=bool(bot_config.get("showIpGeo", True)),
-            show_overview=bool(bot_config.get("showOverview", True)),
-        )
-        if len(caption) > 1000:
-            caption = self._shorten_caption(caption)
 
         state_meta = playback_state_meta(action)
         action_text = state_meta["action_text"]
@@ -514,6 +501,22 @@ class PlaybackNotificationEventFactory:
             "series_name": series_name,
             "episode_tag": episode_tag,
         }
+        client_name = self._pick_first_value(payload, [("Client",), ("client",), ("Session", "Client"), ("session", "client")])
+        raw_device_name = self._pick_first_value(payload, [("DeviceName",), ("deviceName",), ("Session", "DeviceName"), ("session", "deviceName")])
+        # A series score must come from the series, not an individual episode.
+        card_rating = self._safe_float(series_detail.get("CommunityRating")) if content_type == "剧集" else rating
+        template_payload.update(build_playback_card_fields(
+            action=action, payload=payload, item_detail=item_detail,
+            content_type=content_type, series_name=series_name, item_name=item_name,
+            user_name=user_name, client_name=client_name, device_name=raw_device_name,
+            strategy=strategy_text, media_spec=media_spec, rating=card_rating,
+            position_sec=position_sec, runtime_sec=runtime_sec,
+            position_known=position_ticks not in (None, ""), format_hms=self._format_hms,
+            overview=overview, overview_is_series=overview_is_series,
+            ip_display=ip_display, occurred_at=occurred_at,
+            show_overview=bool(bot_config.get("showOverview", True)), watch_seconds=watch_seconds,
+        ))
+        caption = render_notification_template(playback_card_template(action), template_payload)
         return {
             "caption": caption,
             "posterUrl": poster_url,

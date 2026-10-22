@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from .ai_host_adapter import AIHostAdapter
+from .ai_reply_style import AI_REPLY_STYLE
 from .playback_history_service import PlaybackHistoryService
 from .project_event_logger import read_project_events
 from .notification_config import normalize_bot_config
@@ -52,6 +53,7 @@ class AIContextService:
         system_lines = [
             "你是 VistaMirror 的媒体库 AI 助手。",
             "请用简洁中文回答，优先依据提供的媒体库上下文。",
+            AI_REPLY_STYLE,
             "如果上下文里有“当前媒体库统计”或“命中资源详情”，必须直接使用这些准确数字回答；",
             "如果上下文里有“最终判断”，必须按最终判断回答，并可简短说明冲突来源；",
             "如果上下文里包含任务、日志、缺集或播放历史摘要，也要优先引用这些项目资料。",

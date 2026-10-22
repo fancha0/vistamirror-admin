@@ -19,6 +19,55 @@ class TelegramMessageRendererTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
 
+    def test_markdown_bold_code_and_links_render_as_safe_html(self) -> None:
+        renderer = TelegramMessageRenderer(self.service)
+        reply = renderer.ai_markdown_reply("", '**反代** 是统一入口。\n\n`/d/`\n\n[示例](https://example.com/?a=1&b=2)')
+        self.assertEqual(reply["parse_mode"], "HTML")
+        self.assertIn("<b>反代</b>", reply["text"])
+        self.assertIn("<code>/d/</code>", reply["text"])
+        self.assertIn('href="https://example.com/?a=1&amp;b=2"', reply["text"])
+        self.assertNotIn("**", reply["fallback_text"])
+        self.assertNotIn("`", reply["fallback_text"])
+        self.assertIn("https://example.com/", reply["fallback_text"])
+
+    def test_code_is_not_interpreted_as_markdown_or_html(self) -> None:
+        reply = TelegramMessageRenderer(self.service).ai_markdown_reply("", '命令：\n```python\nprint("<b> **raw** &")\n\n\nprint(1)\n```')
+        self.assertIn('<pre>print(&quot;&lt;b&gt; **raw** &amp;&quot;)\n\n\nprint(1)</pre>', reply["text"])
+        self.assertNotIn('<b>raw</b>', reply["text"])
+        self.assertNotIn('```', reply["fallback_text"])
+
+    def test_prose_spacing_is_compact_and_model_html_is_escaped(self) -> None:
+        reply = TelegramMessageRenderer(self.service).ai_markdown_reply("", '**说明**\n\n\n\n<b>不是允许的模型标签</b>\n[危险](javascript:alert)')
+        self.assertNotIn('\n\n\n', reply["text"])
+        self.assertIn('&lt;b&gt;', reply["text"])
+        self.assertNotIn('href="javascript:', reply["text"])
+        self.assertIn('危险', reply["fallback_text"])
+
+    def test_partial_stream_markers_do_not_generate_unclosed_tags(self) -> None:
+        reply = TelegramMessageRenderer(self.service).ai_markdown_reply("", '开始 **未完成\n```python\nprint("<x>")')
+        self.assertNotIn('<b>', reply["text"])
+        self.assertNotIn('<pre>', reply["text"])
+
+    def test_formatted_send_and_edit_fall_back_to_clean_plain_text(self) -> None:
+        sent, edits = [], []
+        class FakeSender:
+            def send_text(self, **kwargs):
+                sent.append(kwargs)
+                if kwargs.get("parse_mode"): raise RuntimeError("format rejected")
+                return {"result": {"message_id": 42}}
+            def edit_message_text(self, **kwargs):
+                edits.append(kwargs)
+                if kwargs.get("parse_mode"): raise RuntimeError("format rejected")
+        self.service.sender = FakeSender()
+        renderer = TelegramMessageRenderer(self.service)
+        self.assertEqual(renderer.send_ai_message(token="token", chat_id="100", title="", body="**反代**"), 42)
+        renderer.edit_ai_message(token="token", chat_id="100", message_id=42, title="", body="**反代**")
+        self.assertEqual(sent[0]["parse_mode"], "HTML")
+        self.assertEqual(sent[1]["text"], "反代")
+        self.assertEqual(edits[0]["parse_mode"], "HTML")
+        self.assertEqual(edits[1]["text"], "反代")
+        self.assertEqual(edits[1]["parse_mode"], "")
+
     def test_missing_report_registers_pending_search_via_host_adapter(self) -> None:
         renderer = TelegramMessageRenderer(self.service, chat_id="100")
 

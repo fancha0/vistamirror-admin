@@ -12,7 +12,8 @@ class AgentJobsTests(unittest.TestCase):
             started.set();release.wait(2)
             step({'tool':'query','status':'returned','elapsedMs':1})
             return TaskOutcome('done','completed')
-        task=jobs.start('owner-a',runner)
+        task=jobs.start('owner-a',runner,conversation_id='chat_one')
+        self.assertEqual(jobs.get('owner-a',task)['conversationId'],'chat_one')
         self.assertTrue(started.wait(1))
         try:
             with self.assertRaises(KeyError):jobs.get('owner-b',task,cancel=True)

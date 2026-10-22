@@ -42,6 +42,14 @@ class Drive115TransferTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "登录超时"):
                 self.make_service().resolve_download_url("pick-123")
 
+    def test_playback_download_resolution_accepts_a_shorter_timeout(self):
+        with patch("backend_modules.drive115_service.urllib.request.build_opener") as build:
+            response = build.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"state":true,"data":{"123":{"url":{"url":"https://cdn.example/video"}}}}'
+            service = self.make_service()
+            self.assertEqual(service.resolve_download_url("pick", user_agent="Emby", timeout=6), "https://cdn.example/video")
+            self.assertEqual(build.return_value.open.call_args.kwargs["timeout"], 6)
+
     def test_playback_rejects_invalid_decrypted_url(self):
         class Response:
             def read(self, limit): return b'{"state":true,"data":{"123":{"url":{"url":"file:///etc/passwd"}}}}'

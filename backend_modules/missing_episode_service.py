@@ -209,19 +209,42 @@ class MissingEpisodeService:
             status = "match_failed"
         elif not result.reliable:
             status = "review"
-        return {
-            "row": None if status == "complete" else self._result_row(
+        checked_row = self._result_row(
                 series=series,
                 result=result,
                 report=report,
                 status=status,
                 scanned_at=scanned_at,
-            ),
+            )
+        return {
+            "row": None if status == "complete" else checked_row,
+            "checkedRow": checked_row,
             "matched": matched,
             "unknown": not matched,
             "missing": status == "missing",
             "missingCount": len(official_missing) if status == "missing" else 0,
         }
+
+    def scan_one(self, series_id: str) -> dict[str, Any]:
+        """Re-read exactly one Emby series using the same strict inspector."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(series_id or "")):
+            raise ValueError("作品编号无效。")
+        payload = self.emby_fetcher(
+            f"/Items?Ids={urllib.parse.quote(series_id, safe='')}&IncludeItemTypes=Series&Recursive=true"
+            "&Fields=ProviderIds,ProductionYear,PremiereDate,ImageTags"
+        )
+        items = payload.get("Items", []) if isinstance(payload, dict) else []
+        series = next((item for item in items if isinstance(item, dict) and str(item.get("Id") or "") == series_id), None)
+        if not isinstance(series, dict) or str(series.get("Id") or "") != series_id or series.get("Type") != "Series":
+            raise ValueError("未找到对应的 Emby 剧集，请重新巡检媒体库。")
+        scanned_at = datetime.now().isoformat(timespec="seconds")
+        item = self._scan_series_strict(series=series, scanned_at=scanned_at)
+        if item.get("warning"):
+            raise RuntimeError("读取作品资料失败，上次结果已保留。请检查 Emby / TMDB 连接后重试。")
+        row = item.get("checkedRow") or item.get("row")
+        if not isinstance(row, dict):
+            raise RuntimeError("未取得可靠的作品核对结果，上次结果已保留。")
+        return {"row": row, "checkedAt": scanned_at}
 
     def _unmatched_row(self, *, series: dict[str, Any], scanned_at: str) -> dict[str, Any]:
         series_id = str(series.get("Id") or "").strip()

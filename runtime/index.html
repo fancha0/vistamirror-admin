@@ -8,24 +8,31 @@
   <link rel="icon" type="image/svg+xml" href="/assets/branding/favicon.svg?v=20260625-vm-brand">
   <link rel="apple-touch-icon" href="/assets/branding/apple-touch-icon.png?v=20260625-vm-brand">
   <link rel="manifest" href="/manifest.webmanifest?v=20260625-vm-brand">
-  <link rel="stylesheet" href="styles.css?v=20260922-weight-1">
+  <link rel="stylesheet" href="styles.css?v=20261008-sidebar-rail-1">
   <link rel="stylesheet" href="infra.css?v=20260930-update-pipeline-1">
   <link rel="stylesheet" href="auth.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="dashboard.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="ui-system.css?v=20260926-save-1">
+  <link rel="stylesheet" href="dashboard.css?v=20261014-poster-wall-2">
+  <link rel="stylesheet" href="ui-system.css?v=20261008-sidebar-rail-1">
+  <link rel="stylesheet" href="playback-history.css?v=20261010-history-3">
   <script src="login-backdrop.js?v=20260828-featured-2" defer></script>
   <script src="/brand-theme.js?v=20260625-vm-brand"></script>
-  <link rel="stylesheet" href="connectivity.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="service-settings.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="missing.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="quality.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="content-ranking.css?v=20260922-weight-1">
-  <link rel="stylesheet" href="strm-playback.css?v=20261006-workspace-6">
+  <link rel="stylesheet" href="connectivity.css?v=20261007-icons-3">
+  <link rel="stylesheet" href="service-settings.css?v=20261007-cards-2">
+  <link rel="stylesheet" href="missing.css?v=20261022-panel-2">
+  <link rel="stylesheet" href="quality.css?v=20261022-panel-2">
+  <link rel="stylesheet" href="content-ranking.css?v=20261022-panel-1">
+  <link rel="stylesheet" href="strm-playback.css?v=20261006-layout-9">
   <link rel="stylesheet" href="typography.css?v=20260922-weight-1">
   <link rel="stylesheet" href="notifications.css?v=20261005-notify-compact-4">
-  <link rel="stylesheet" href="user-center.css?v=20261005-user-compact-4">
+  <link rel="stylesheet" href="user-center.css?v=20261010-users-4">
   <link rel="stylesheet" href="docker-ui.css?v=20261005-activity-modal-1">
-  <link rel="stylesheet" href="ai-settings.css?v=20260929-agent-workspace-2">
+  <link rel="stylesheet" href="ai-settings.css?v=20261006-ui-3">
+  <link rel="stylesheet" href="ai-assistant.css?v=20261007-xiaojing-idle-7">
+  <link rel="stylesheet" href="refresh-buttons.css?v=20261007-1">
+  <link rel="stylesheet" href="discovery.css?v=20261007-detail-story-1">
+  <link rel="stylesheet" href="drive115.css?v=20261008-layout-2">
+  <link rel="stylesheet" href="client-control.css?v=20261010-clients-1">
+  <link rel="stylesheet" href="page-layout.css?v=20261012-page-toolbar-2">
 </head>
 <body class="auth-pending">
   <section id="admin-auth-loading" class="admin-auth-loading" aria-live="polite">
@@ -89,31 +96,37 @@
 
 
 
+      <button id="sidebar-toggle-btn" class="nav-icon-btn sidebar-toggle-btn" type="button"
+        aria-controls="primary-sidebar" aria-expanded="true" aria-label="收起菜单" title="收起菜单">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="sidebar-toggle-arrow" d="m16 9-3 3 3 3"/></svg>
+      </button>
+
       <nav class="nav">
         <p class="nav-group-title">总览</p>
-        <button class="nav-item active" data-view="overview" type="button"><span class="nav-icon">📈</span>仪表盘</button>
+        <button class="nav-item active" data-view="overview" type="button"><span class="nav-icon">📈</span><span class="nav-label">仪表盘</span></button>
+        <button class="nav-item" data-view="discover" type="button"><span class="nav-icon">⌾</span><span class="nav-label">发现推荐</span></button>
         <p class="nav-group-title">媒体库运营</p>
-        <button class="nav-item" data-view="content-ranking" type="button"><span class="nav-icon">🎞</span>内容排行</button>
-        <button class="nav-item" data-view="users" type="button"><span class="nav-icon nav-icon-svg" aria-hidden="true"><svg class="quality-audit-nav-svg" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M0 0m125.582536 0l772.834928 0q125.582536 0 125.582536 125.582536l0 772.834928q0 125.582536-125.582536 125.582536l-772.834928 0q-125.582536 0-125.582536-125.582536l0-772.834928q0-125.582536 125.582536-125.582536Z" fill="#AA66CC"></path><path d="M305.165563 463.901889h94.56365v96.196222H305.165563z" fill="#F5F5F5"></path><path d="M466.413539 479.599706h258.44886v15.697817H466.413539zM466.413539 527.697817h258.44886v15.697817H466.413539z" fill="#CED0D0"></path><path d="M354.142752 525.186166l-43.953888-43.953887-11.176845 11.176845 43.953887 43.953888 11.176846 11.051263 11.051263-11.051263 61.284278-61.284278-11.051263-11.176845-61.284278 61.284277z" fill="#FB5D74"></path><path d="M305.165563 463.901889h94.56365v96.196222H305.165563z" fill="#F5F5F5"></path><path d="M466.413539 479.599706h258.44886v15.697817H466.413539zM466.413539 527.697817h258.44886v15.697817H466.413539z" fill="#CED0D0"></path><path d="M354.142752 525.186166l-43.953888-43.953887-11.176845 11.176845 43.953887 43.953888 11.176846 11.051263 11.051263-11.051263 61.284278-61.284278-11.051263-11.176845-61.284278 61.284277z" fill="#FB5D74"></path><path d="M215.750797 145.926907m37.046848 0l518.40471 0q37.046848 0 37.046848 37.046848l0 688.569046q0 37.046848-37.046848 37.046848l-518.40471 0q-37.046848 0-37.046848-37.046848l0-688.569046q0-37.046848 37.046848-37.046848Z" fill="#334D5C"></path><path d="M250.285995 190.383125m37.046848 0l449.334314 0q37.046848 0 37.046848 37.046848l0 599.65661q0 37.046848-37.046848 37.046848l-449.334314 0q-37.046848 0-37.046848-37.046848l0-599.65661q0-37.046848 37.046848-37.046848Z" fill="#F5F5F5"></path><path d="M661.443218 162.503802h-298.886436a17.707138 17.707138 0 0 0-17.707138 17.707137v57.265637a17.707138 17.707138 0 0 0 17.707138 17.707138h87.907775v-15.8234h124.326711v15.8234h87.907775a17.707138 17.707138 0 0 0 17.707138-17.707138v-57.265637a17.707138 17.707138 0 0 0-18.962963-17.707137z" fill="#F5F5F5"></path><path d="M634.31739 175.689968v-32.149129H389.68261v32.149129h-39.558499v14.567574h39.558499v14.441992h244.63478v-14.441992h38.553839v-14.567574h-38.553839z" fill="#334D5C"></path><path d="M313.328428 329.026245h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 343.844984h243.63012v14.818739h-243.63012zM465.283297 389.18028h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M359.417219 386.794211l-41.442237-41.442237-10.423351 10.548934 41.442237 41.316654 10.423351 10.548933 10.42335-10.548933 57.767967-57.767967-10.423351-10.42335-57.767966 57.767966z" fill="#FB5D74"></path><path d="M313.328428 481.985774h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 496.804513h243.63012v14.818739h-243.63012zM465.283297 542.139809h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M359.417219 539.75374l-41.442237-41.442236-10.423351 10.548933 41.442237 41.316654 10.423351 10.548933 10.42335-10.548933 57.767967-57.767967-10.423351-10.42335-57.767966 57.767966z" fill="#FB5D74"></path><path d="M313.328428 634.945303h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 649.63846h243.63012v14.818739h-243.63012zM465.283297 695.099338h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M604.679912 864.133431l0.376747-168.657346h168.657346L604.679912 864.133431z" fill="#FFFFFF"></path><path d="M776.727986 692.838852l-0.376747 175.564386-175.564386 0.125582 175.941133-175.689968z" fill="#334D5C"></path></svg></span>质量盘点</button>
-        <button class="nav-item" data-view="missing" type="button"><span class="nav-icon nav-icon-svg" aria-hidden="true"><svg class="missing-nav-svg" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M512 0c282.760533 0 512 229.239467 512 512 0 282.760533-229.239467 512-512 512-282.760533 0-512-229.239467-512-512C0 229.239467 229.239467 0 512 0z" fill="#8460D8" opacity=".1"></path><path d="M645.9392 521.1136a123.733333 123.733333 0 0 1 122.0608 123.426133 123.733333 123.733333 0 0 1-122.0608 123.460267 124.177067 124.177067 0 0 1-109.090133-61.1328 122.914133 122.914133 0 0 1 0-124.586667 124.177067 124.177067 0 0 1 109.090133-61.166933z m-43.793067 52.599467a20.48 20.48 0 0 0-28.9792 28.945066l41.028267 41.0624-45.841067 45.841067a20.48 20.48 0 0 0 28.945067 28.9792l45.8752-45.8752 45.841067 45.8752a20.48 20.48 0 0 0 28.9792-28.9792L672.085333 643.754667l41.028267-41.0624a20.48 20.48 0 0 0-28.945067-28.945067l-41.028266 41.028267z" fill="#8460D8" opacity=".6"></path><path d="M617.8816 238.933333a79.189333 79.189333 0 0 1 79.189333 79.189334l0.034134 178.244266a144.110933 144.110933 0 0 0-68.334934-17.237333c-83.831467 0-151.790933 72.123733-151.790933 161.0752 0 34.440533 10.205867 66.321067 27.5456 92.501333H386.389333A79.189333 79.189333 0 0 1 307.2 653.5168V318.122667A79.189333 79.189333 0 0 1 386.389333 238.933333h231.492267z m-129.467733 186.845867h-104.584534a20.002133 20.002133 0 1 0 0 40.004267h104.584534a20.002133 20.002133 0 1 0 0-40.004267z m100.625066-100.113067h-205.2096a20.002133 20.002133 0 0 0 0 40.0384h205.2096a20.002133 20.002133 0 1 0 0-40.0384z" fill="#8460D8"></path></svg></span>缺集管理</button>
-        <button class="nav-item" data-view="logs" type="button"><span class="nav-icon">🕘</span>播放历史</button>
+        <button class="nav-item" data-view="content-ranking" type="button"><span class="nav-icon">🎞</span><span class="nav-label">内容排行</span></button>
+        <button class="nav-item" data-view="users" type="button"><span class="nav-icon nav-icon-svg" aria-hidden="true"><svg class="quality-audit-nav-svg" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M0 0m125.582536 0l772.834928 0q125.582536 0 125.582536 125.582536l0 772.834928q0 125.582536-125.582536 125.582536l-772.834928 0q-125.582536 0-125.582536-125.582536l0-772.834928q0-125.582536 125.582536-125.582536Z" fill="#AA66CC"></path><path d="M305.165563 463.901889h94.56365v96.196222H305.165563z" fill="#F5F5F5"></path><path d="M466.413539 479.599706h258.44886v15.697817H466.413539zM466.413539 527.697817h258.44886v15.697817H466.413539z" fill="#CED0D0"></path><path d="M354.142752 525.186166l-43.953888-43.953887-11.176845 11.176845 43.953887 43.953888 11.176846 11.051263 11.051263-11.051263 61.284278-61.284278-11.051263-11.176845-61.284278 61.284277z" fill="#FB5D74"></path><path d="M305.165563 463.901889h94.56365v96.196222H305.165563z" fill="#F5F5F5"></path><path d="M466.413539 479.599706h258.44886v15.697817H466.413539zM466.413539 527.697817h258.44886v15.697817H466.413539z" fill="#CED0D0"></path><path d="M354.142752 525.186166l-43.953888-43.953887-11.176845 11.176845 43.953887 43.953888 11.176846 11.051263 11.051263-11.051263 61.284278-61.284278-11.051263-11.176845-61.284278 61.284277z" fill="#FB5D74"></path><path d="M215.750797 145.926907m37.046848 0l518.40471 0q37.046848 0 37.046848 37.046848l0 688.569046q0 37.046848-37.046848 37.046848l-518.40471 0q-37.046848 0-37.046848-37.046848l0-688.569046q0-37.046848 37.046848-37.046848Z" fill="#334D5C"></path><path d="M250.285995 190.383125m37.046848 0l449.334314 0q37.046848 0 37.046848 37.046848l0 599.65661q0 37.046848-37.046848 37.046848l-449.334314 0q-37.046848 0-37.046848-37.046848l0-599.65661q0-37.046848 37.046848-37.046848Z" fill="#F5F5F5"></path><path d="M661.443218 162.503802h-298.886436a17.707138 17.707138 0 0 0-17.707138 17.707137v57.265637a17.707138 17.707138 0 0 0 17.707138 17.707138h87.907775v-15.8234h124.326711v15.8234h87.907775a17.707138 17.707138 0 0 0 17.707138-17.707138v-57.265637a17.707138 17.707138 0 0 0-18.962963-17.707137z" fill="#F5F5F5"></path><path d="M634.31739 175.689968v-32.149129H389.68261v32.149129h-39.558499v14.567574h39.558499v14.441992h244.63478v-14.441992h38.553839v-14.567574h-38.553839z" fill="#334D5C"></path><path d="M313.328428 329.026245h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 343.844984h243.63012v14.818739h-243.63012zM465.283297 389.18028h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M359.417219 386.794211l-41.442237-41.442237-10.423351 10.548934 41.442237 41.316654 10.423351 10.548933 10.42335-10.548933 57.767967-57.767967-10.423351-10.42335-57.767966 57.767966z" fill="#FB5D74"></path><path d="M313.328428 481.985774h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 496.804513h243.63012v14.818739h-243.63012zM465.283297 542.139809h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M359.417219 539.75374l-41.442237-41.442236-10.423351 10.548933 41.442237 41.316654 10.423351 10.548933 10.42335-10.548933 57.767967-57.767967-10.423351-10.42335-57.767966 57.767966z" fill="#FB5D74"></path><path d="M313.328428 634.945303h89.1636v90.670591h-89.1636z" fill="#F5F5F5"></path><path d="M465.283297 649.63846h243.63012v14.818739h-243.63012zM465.283297 695.099338h243.63012v14.818739h-243.63012z" fill="#CED0D0"></path><path d="M604.679912 864.133431l0.376747-168.657346h168.657346L604.679912 864.133431z" fill="#FFFFFF"></path><path d="M776.727986 692.838852l-0.376747 175.564386-175.564386 0.125582 175.941133-175.689968z" fill="#334D5C"></path></svg></span><span class="nav-label">质量盘点</span></button>
+        <button class="nav-item" data-view="missing" type="button"><span class="nav-icon nav-icon-svg" aria-hidden="true"><svg class="missing-nav-svg" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" focusable="false"><path d="M512 0c282.760533 0 512 229.239467 512 512 0 282.760533-229.239467 512-512 512-282.760533 0-512-229.239467-512-512C0 229.239467 229.239467 0 512 0z" fill="#8460D8" opacity=".1"></path><path d="M645.9392 521.1136a123.733333 123.733333 0 0 1 122.0608 123.426133 123.733333 123.733333 0 0 1-122.0608 123.460267 124.177067 124.177067 0 0 1-109.090133-61.1328 122.914133 122.914133 0 0 1 0-124.586667 124.177067 124.177067 0 0 1 109.090133-61.166933z m-43.793067 52.599467a20.48 20.48 0 0 0-28.9792 28.945066l41.028267 41.0624-45.841067 45.841067a20.48 20.48 0 0 0 28.945067 28.9792l45.8752-45.8752 45.841067 45.8752a20.48 20.48 0 0 0 28.9792-28.9792L672.085333 643.754667l41.028267-41.0624a20.48 20.48 0 0 0-28.945067-28.945067l-41.028266 41.028267z" fill="#8460D8" opacity=".6"></path><path d="M617.8816 238.933333a79.189333 79.189333 0 0 1 79.189333 79.189334l0.034134 178.244266a144.110933 144.110933 0 0 0-68.334934-17.237333c-83.831467 0-151.790933 72.123733-151.790933 161.0752 0 34.440533 10.205867 66.321067 27.5456 92.501333H386.389333A79.189333 79.189333 0 0 1 307.2 653.5168V318.122667A79.189333 79.189333 0 0 1 386.389333 238.933333h231.492267z m-129.467733 186.845867h-104.584534a20.002133 20.002133 0 1 0 0 40.004267h104.584534a20.002133 20.002133 0 1 0 0-40.004267z m100.625066-100.113067h-205.2096a20.002133 20.002133 0 0 0 0 40.0384h205.2096a20.002133 20.002133 0 1 0 0-40.0384z" fill="#8460D8"></path></svg></span><span class="nav-label">缺集管理</span></button>
+        <button class="nav-item" data-view="logs" type="button"><span class="nav-icon">🕘</span><span class="nav-label">播放历史</span></button>
         <p class="nav-group-title">资源获取</p>
-        <button class="nav-item" data-view="moviepilot-search" type="button"><span class="nav-icon">🔎</span>MoviePilot 搜索</button>
-        <button class="nav-item" data-view="drive-115" type="button"><span class="nav-icon">📦</span>115网盘</button>
-        <button class="nav-item" data-view="strm-115" type="button"><span class="nav-icon">▶</span>STRM 直连</button>
-        <button class="nav-item" data-view="hdhive" type="button"><span class="nav-icon">🪺</span>影巢搜索</button>
+
+        <button class="nav-item" data-view="drive-115" type="button"><span class="nav-icon">📦</span><span class="nav-label">115网盘</span></button>
+        <button class="nav-item" data-view="strm-115" type="button"><span class="nav-icon">▶</span><span class="nav-label">STRM 直连</span></button>
+        <button class="nav-item" data-view="hdhive" type="button"><span class="nav-icon">🪺</span><span class="nav-label">影巢搜索</span></button>
         <p class="nav-group-title">基础设施</p>
-        <button class="nav-item" data-view="infra-docker" type="button"><span class="nav-icon">▣</span>Docker 管理</button>
+        <button class="nav-item" data-view="infra-docker" type="button"><span class="nav-icon">▣</span><span class="nav-label">Docker 管理</span></button>
         <p class="nav-group-title">用户与终端</p>
-        <button class="nav-item" data-view="user-center" type="button"><span class="nav-icon">👥</span>用户管理</button>
-        <button class="nav-item" data-view="client-control" type="button"><span class="nav-icon">🖥</span>客户端管控</button>
+        <button class="nav-item" data-view="user-center" type="button"><span class="nav-icon">👥</span><span class="nav-label">用户管理</span></button>
+        <button class="nav-item" data-view="client-control" type="button"><span class="nav-icon">🖥</span><span class="nav-label">客户端管控</span></button>
         <p class="nav-group-title">自动化与配置</p>
-        <button class="nav-item" data-view="bot-assistant" type="button"><span class="nav-icon">🔔</span>通知配置</button>
-        <button class="nav-item" data-view="media-config" type="button"><span class="nav-icon">🗃️</span>媒体库配置</button>
-        <button class="nav-item" data-view="network-services" type="button"><span class="nav-icon">🌐</span>网络与服务</button>
-        <button class="nav-item" data-view="ai-config" type="button"><span class="nav-icon">🤖</span>AI 配置</button>
-        <button class="nav-item" data-view="task-center" type="button"><span class="nav-icon">⚡</span>任务中心</button>
-        <button class="nav-item" data-view="workshop" type="button"><span class="nav-icon">🪄</span>封面工坊</button>
+        <button class="nav-item" data-view="bot-assistant" type="button"><span class="nav-icon">🔔</span><span class="nav-label">通知配置</span></button>
+        <button class="nav-item" data-view="media-config" type="button"><span class="nav-icon">🗃️</span><span class="nav-label">媒体库配置</span></button>
+        <button class="nav-item" data-view="network-services" type="button"><span class="nav-icon">🌐</span><span class="nav-label">网络与服务</span></button>
+        <button class="nav-item" data-view="ai-config" type="button"><span class="nav-icon">🤖</span><span class="nav-label">AI 配置</span></button>
+        <button class="nav-item" data-view="task-center" type="button"><span class="nav-icon">⚡</span><span class="nav-label">任务中心</span></button>
+        <button class="nav-item" data-view="workshop" type="button"><span class="nav-icon">🪄</span><span class="nav-label">封面工坊</span></button>
       </nav>
 
       <div class="sidebar-footer">
@@ -123,15 +136,11 @@
 
     <main class="main-content">
       <nav class="frozen-navbar" aria-label="顶部导航">
-        <button
-          id="sidebar-toggle-btn"
-          class="nav-icon-btn sidebar-toggle-btn"
-          type="button"
-          aria-controls="primary-sidebar"
-          aria-expanded="true"
-          aria-label="隐藏侧边栏"
-          title="隐藏侧边栏"
-        >‹</button>
+        <div class="navbar-page" aria-label="当前页面">
+          <span id="navbar-page-icon" class="navbar-page-icon" aria-hidden="true"></span>
+          <h1 id="navbar-page-title">仪表盘</h1>
+          <span id="navbar-page-context" class="navbar-page-context">媒体概览</span>
+        </div>
         <span class="navbar-mobile-brand" aria-label="VistaMirror">VistaMirror</span>
         <div class="frozen-navbar-actions">
           <button id="global-search-trigger" class="navbar-search" type="button" aria-label="打开全局搜索" aria-haspopup="dialog" aria-controls="global-search-modal" aria-expanded="false">
@@ -161,14 +170,8 @@
         </div>
       </nav>
 
-      <header class="topbar">
-        <div class="topbar-hero">
-          <div class="topbar-icon">👥</div>
-          <div>
-            <h2 id="topbar-title">用户管理</h2>
-            <p id="topbar-subtitle" class="topbar-text">统筹全站账号与权限生命周期</p>
-          </div>
-        </div>
+      <!-- Legacy controls are parked here until their owning workspace mounts. -->
+      <div class="topbar" hidden aria-hidden="true">
         <div id="topbar-actions" class="topbar-actions">
           <div id="topbar-logs-toolbar-host" class="topbar-actions-group" hidden></div>
           <div id="topbar-user-center-actions" class="topbar-actions-group" hidden>
@@ -178,7 +181,7 @@
           </div>
           <button id="settings-save-btn" class="settings-save-btn" type="button" hidden>保存</button>
         </div>
-      </header>
+      </div>
 
       <section id="overview-stats-grid" class="stats-grid">
         <article class="stat-card accent-purple">
@@ -203,6 +206,7 @@
         </article>
       </section>
 
+      <section id="view-discover" class="view-section"><div id="discovery-root"></div></section>
       <section id="view-overview" class="view-section active">
         <div class="dashboard-grid">
           <section class="panel">
@@ -307,12 +311,8 @@
       <section id="view-users" class="view-section">
         <div class="quality-dashboard-shell">
           <section class="quality-overview-card quality-card">
-            <div class="quality-overview-main">
-              <div class="quality-overview-icon" aria-hidden="true">◈</div>
+            <div class="quality-overview-main"><div class="qa-workspace-caption"><span aria-hidden="true"></span>质量检查面板 <small>以媒体服务器规格为准</small></div>
               <div>
-                <div class="quality-title-row">
-                  <h3>质量盘点</h3>
-                </div>
                 <p id="user-action-feedback" class="quality-feedback quality-scan-feedback"></p>
                 <span id="detail-name" class="quality-hidden-meta" aria-hidden="true">未选择用户</span>
               </div>
@@ -323,13 +323,13 @@
             </div>
           </section>
 
-          <section class="quality-card quality-summary">
+          <div class="qa-workspace-grid"><aside class="qa-sidebar" aria-label="质量分布统计"><section class="quality-card quality-summary"><div class="qa-total-heading"><span>统计资源</span><small>媒体规格</small></div><strong id="qa-total-number">—</strong>
             <p id="quality-resolution-total" class="quality-section-subtitle">等待媒体库扫描</p>
             <div id="quality-resolution-bars" class="quality-resolution-bars"></div>
             <p class="qa-hint">分辨率仅作为检查线索；信息未知不代表低质量。</p>
             <div hidden><span id="detail-last-login"></span><span id="detail-last-activity"></span><span id="detail-device-count"></span><span id="quality-risk-value"></span></div>
           </section>
-          <section class="quality-card quality-resolution-detail-card quality-resolution-detail-standalone">
+          </aside><section class="quality-card quality-resolution-detail-card quality-resolution-detail-standalone">
               <div class="quality-section-head">
                 <span class="quality-section-icon purple" aria-hidden="true">◉</span>
                 <div>
@@ -358,7 +358,7 @@
                       <input id="toggle-download" type="checkbox">
                     </label>
                     <label class="toggle-row">
-                      <span>允许 Live TV</span>
+                      <span>允许直播</span>
                       <input id="toggle-livetv" type="checkbox">
                     </label>
                     <label class="toggle-row">
@@ -370,7 +370,7 @@
               </div>
           </section>
 
-          <section class="quality-card quality-list-card">
+          </div><section class="quality-card quality-list-card">
             <div class="quality-list-head">
               <div>
                 <p class="section-label">Profile Snapshot</p>
@@ -497,90 +497,79 @@
       </section>
 
       <section id="view-logs" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
-            <div class="panel-head compact playback-head playback-head-swap">
-              <div id="logs-toolbar-host">
-                <div id="logs-toolbar" class="toolbar">
-                  <label class="field">
-                    <select id="log-user-filter">
-                      <option value="">所有用户大盘</option>
-                    </select>
-                  </label>
-                  <div class="search-box">
-                    <input id="log-search" type="search" placeholder="搜索影视名称...">
-                  </div>
-                  <button id="log-query-btn" class="primary-btn" type="button">立即查询</button>
-                </div>
-              </div>
-            </div>
-
-            <div class="user-table-wrap">
-              <table class="user-table playback-table">
-                <thead>
-                  <tr>
-                    <th>时间</th>
-                    <th>用户</th>
-                    <th>内容媒体</th>
-                    <th>观影时长</th>
-                    <th>客户端接入</th>
-                    <th>终端设备</th>
-                  </tr>
-                </thead>
-                <tbody id="log-list"></tbody>
-              </table>
-            </div>
+        <div id="playback-workspace" class="ph-workspace">
+          <section class="ph-overview" aria-label="当前筛选统计"><div class="page-toolbar ph-overview-toolbar"><span class="page-toolbar-note">当前筛选统计</span><div class="ph-sync"><span id="ph-updated" role="status">等待同步</span><button id="log-query-btn" class="ghost-btn vm-refresh-btn" type="button">刷新记录</button></div></div><div class="ph-metrics" id="ph-metrics"></div><div class="ph-activity"><div class="ph-chart-head"><div><h3>观影活跃度</h3><p>按记录时间汇总 · 点击时段筛选</p></div><button id="ph-hour-clear" class="ghost-btn" type="button" hidden>清除时段</button></div><div id="ph-hours" class="ph-hours" aria-label="每小时播放记录分布"></div><div class="ph-chart-axis"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div></div></section>
+          <section class="ph-records" aria-label="播放记录">
+            <div id="logs-toolbar-host"><div id="logs-toolbar" class="ph-toolbar">
+              <label class="ph-search"><span aria-hidden="true">⌕</span><input id="log-search" type="search" placeholder="搜索影片、用户或设备" aria-label="搜索播放记录"></label>
+              <select id="log-user-filter" aria-label="筛选用户"><option value="">全部用户</option></select>
+              <select id="ph-range" aria-label="筛选日期"><option value="all">已加载记录</option><option value="today">今天</option><option value="7">近 7 天</option><option value="30">近 30 天</option><option value="custom">自定义日期</option></select>
+              <select id="ph-client" aria-label="筛选客户端"><option value="">全部客户端</option></select>
+              <select id="ph-device" aria-label="筛选设备"><option value="">全部设备</option></select>
+              <select id="ph-sort" aria-label="排序方式"><option value="new">时间由近到远</option><option value="old">时间由远到近</option><option value="long">时长由长到短</option><option value="short">时长由短到长</option></select>
+              <button id="ph-reset" class="ghost-btn" type="button">重置</button>
+            </div></div>
+            <div id="ph-custom-dates" class="ph-dates" hidden><label>开始日期 <input id="ph-start" type="date"></label><label>结束日期 <input id="ph-end" type="date"></label></div>
+            <div class="ph-list-head"><div><h3>播放记录 <span id="ph-record-count"></span></h3><p id="ph-basis">统计基于已读取的 Emby 活动日志。</p></div><div class="ph-view-tools"><label class="ph-group-toggle"><input id="ph-group" type="checkbox">按作品聚合</label><div class="ph-modes" aria-label="展示方式"><button type="button" data-ph-mode="timeline" aria-pressed="true">时间轴</button><button type="button" data-ph-mode="table" aria-pressed="false">表格</button></div></div></div>
+            <p id="ph-warning" class="ph-warning" role="status" hidden></p>
+            <div id="ph-timeline" class="ph-timeline"></div>
+            <div id="ph-table-wrap" class="ph-table-wrap" hidden><table class="ph-table"><thead><tr><th>时间</th><th>影视内容</th><th>用户 / 客户端 / 设备</th><th>事件 / 开始 / 结束时间</th><th>日志区间时长</th></tr></thead><tbody id="log-list"></tbody></table></div>
+            <div id="ph-empty" class="ph-empty" hidden></div>
+            <footer class="ph-foot"><span id="ph-loaded" role="status"></span><button id="ph-more" class="ghost-btn" type="button" hidden>显示更多</button><button id="ph-fetch-more" class="ghost-btn" type="button">读取更多历史</button></footer>
+            <div id="ph-sentinel" aria-hidden="true"></div>
           </section>
         </div>
       </section>
 
       <section id="view-missing" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
-            <div class="missing-page-head">
-              <div><h3>缺集巡检</h3><p>核对本地库存与 TMDB 已播出单集，集中处理缺失与待复核作品。</p></div>
-              <div class="missing-actions">
-                <button id="missing-refresh-results" class="ghost-btn" type="button">刷新结果</button>
-                <button id="missing-force-refresh-btn" class="ghost-btn" type="button" title="跳过 TMDB 缓存重新巡检，耗时较长">强制刷新资料</button>
-                <button id="missing-scan-btn" class="primary-btn" type="button">立即巡检</button>
-              </div>
+        <section class="missing-workspace" aria-label="缺集管理面板">
+          <div class="missing-page-head page-toolbar" role="group" aria-label="缺集巡检操作">
+            <div class="missing-workspace-caption"><span class="missing-live-dot" aria-hidden="true"></span>缺集处理面板 <small>已播集严格核对</small></div>
+            <div class="missing-actions">
+              <button id="missing-refresh-results" class="ghost-btn vm-refresh-btn" type="button" title="读取上次巡检结果，不重新扫描库存">刷新结果</button>
+              <details class="missing-more"><summary>更多操作</summary><div><button id="missing-force-refresh-btn" type="button">强制刷新资料并巡检</button><p>跳过资料缓存，重新核对整个媒体库，耗时较长。</p></div></details>
+              <button id="missing-scan-btn" class="primary-btn" type="button">开始巡检</button>
             </div>
-            <div class="stats-grid missing-stats-grid">
-              <article class="stat-card">
-                <p>扫描剧集数</p>
-                <strong id="missing-stat-scanned-series">0</strong>
-              </article>
-              <article class="stat-card success">
-                <p>TMDB 匹配成功</p>
-                <strong id="missing-stat-matched-series">0</strong>
-              </article>
-              <article class="stat-card warning">
-                <p>缺失剧集数</p>
-                <strong id="missing-stat-missing-series">0</strong>
-              </article>
-              <article class="stat-card danger">
-                <p>缺失总集数</p>
-                <strong id="missing-stat-missing-episodes">0</strong>
-              </article>
+          </div>
+          <div class="missing-workspace-grid">
+            <aside class="missing-sidebar" aria-label="巡检概况">
+              <section class="missing-overview"><div><span>统计对象</span><span id="missing-overview-state">待巡检</span></div><strong id="missing-stat-scanned">—</strong><p>部剧集已扫描</p><div class="missing-overview-footer">身份已确认 <b id="missing-stat-matched">—</b></div></section>
+            <div class="missing-stats-grid">
+              <button class="missing-stat is-missing" type="button" data-missing-filter="missing"><span>确认缺失</span><strong id="missing-stat-missing-series">—</strong><small>部作品 · 查看缺集</small></button>
+              <button class="missing-stat is-episodes" type="button" data-missing-filter="missing"><span>缺失总集数</span><strong id="missing-stat-missing-episodes">—</strong><small>仅统计已播出的确认缺失集</small></button>
+              <button class="missing-stat is-review" type="button" data-missing-filter="review"><span>需要复核</span><strong id="missing-stat-review">—</strong><small>编号映射需进一步核对</small></button>
+              <button class="missing-stat is-unmatched" type="button" data-missing-filter="match_failed"><span>身份未确认</span><strong id="missing-stat-unmatched">—</strong><small>未输出缺集结论</small></button>
             </div>
 
             <div class="missing-run-status">
               <p id="missing-feedback" role="status" aria-live="polite"></p>
               <progress id="missing-progress" max="100" hidden aria-label="巡检进度"></progress>
               <span id="missing-cache-info"></span>
+              <span id="missing-scan-summary"></span>
               <details id="missing-warnings" hidden><summary>巡检警告</summary><ul></ul></details>
             </div>
+              <section class="missing-side-note"><strong>核对口径</strong><p>仅统计已播出的确认缺集。未来未播不计缺失，身份或集号存疑的作品单独复核。</p></section>
+            </aside>
+            <div class="missing-results-panel">
+              <section class="missing-filter-panel" aria-label="筛选与排序">
             <div class="missing-filterbar">
               <input id="missing-search" type="search" aria-label="搜索缺集结果" placeholder="搜索剧名、集号或 TMDB ID…">
               <select id="missing-status" aria-label="结果状态">
                 <option value="all">全部待处理</option><option value="missing">确认缺失</option>
                 <option value="review">需要复核</option><option value="match_failed">身份未确认</option>
               </select>
-              <span id="missing-result-count"></span>
+              <select id="missing-pattern" aria-label="缺集类型"><option value="all">全部缺集类型</option><option value="whole">包含整季缺失</option><option value="scattered">零散缺集</option></select>
+              <select id="missing-sort" aria-label="结果排序"><option value="priority">处理状态优先</option><option value="count_desc">缺集从多到少</option><option value="count_asc">缺集从少到多</option><option value="name">剧名排序</option></select>
+            <button id="missing-reset-filters" type="button" class="ghost-btn">重置筛选</button></div>
+                <div class="missing-filter-row" role="group" aria-label="按处理状态筛选"><span>状态</span><div id="missing-status-chips"></div></div>
+                <div class="missing-filter-row" role="group" aria-label="按缺集类型筛选"><span>类型</span><div><button type="button" data-missing-pattern="all">全部类型</button><button type="button" data-missing-pattern="whole">整季缺失</button><button type="button" data-missing-pattern="scattered">零散缺集</button></div></div>
+              </section>
+              <div class="missing-results-toolbar"><span id="missing-result-count" role="status"></span><div class="missing-view-toggle" role="group" aria-label="展示方式"><button type="button" data-missing-layout="cards" aria-pressed="true">海报墙</button><button type="button" data-missing-layout="compact" aria-pressed="false">紧凑列表</button></div></div>
+              <div id="missing-list" class="missing-card-list" aria-live="polite"></div>
+              <button id="missing-load-more" type="button" hidden>显示更多结果</button>
             </div>
-            <div id="missing-list" class="missing-card-list" aria-live="polite"></div>
-          </section>
-        </div>
+          </div>
+        </section>
       </section>
 
       <section id="view-dedup" class="view-section">
@@ -612,62 +601,7 @@
       </section>
 
       <section id="view-user-center" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
-            <div class="user-center-stats">
-              <article class="user-center-stat-card">
-                <p>总用户数</p>
-                <strong id="uc-stat-total">0</strong>
-              </article>
-              <article class="user-center-stat-card vip">
-                <p>VIP 会员数</p>
-                <strong id="uc-stat-vip">0</strong>
-              </article>
-              <article class="user-center-stat-card success">
-                <p>活跃正常数</p>
-                <strong id="uc-stat-active">0</strong>
-              </article>
-              <article class="user-center-stat-card warning">
-                <p>7 天内到期数</p>
-                <strong id="uc-stat-expiring">0</strong>
-              </article>
-              <article class="user-center-stat-card danger">
-                <p>已封禁 / 过期数</p>
-                <strong id="uc-stat-blocked">0</strong>
-              </article>
-            </div>
-
-            <div class="toolbar user-center-toolbar">
-              <div class="search-box">
-                <input id="user-center-search" type="search" placeholder="搜索用户名或备注...">
-              </div>
-              <label class="field">
-                <select id="user-center-sort">
-                  <option value="recommend">排序：智能推荐（管理员 > VIP > 状态）</option>
-                  <option value="last-login">排序：最近登录</option>
-                  <option value="name">排序：用户名</option>
-                  <option value="status">排序：账号状态</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="user-table-wrap">
-              <table class="user-table user-center-table">
-                <thead>
-                  <tr>
-                    <th>用户信息</th>
-                    <th>并发限制</th>
-                    <th>账号状态</th>
-                    <th>有效期至</th>
-                    <th>最后登录</th>
-                    <th>操作管理</th>
-                  </tr>
-                </thead>
-                <tbody id="user-center-body"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+        <div id="user-workspace" class="ucm-workspace"></div>
       </section>
 
       <section id="view-points" class="view-section">
@@ -699,82 +633,7 @@
       </section>
 
       <section id="view-client-control" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
-            <div class="panel-head compact">
-              <div>
-                <p class="section-label">客户端管控</p>
-                <h3>终端态势与管控</h3>
-              </div>
-              <span id="client-device-source" class="badge neutral">等待连接 Emby</span>
-            </div>
-
-            <div class="client-stats-grid">
-              <article class="client-stat-card">
-                <div class="client-stat-card-head">
-                  <span>历史设备总数</span>
-                  <em class="client-stat-icon neutral" aria-hidden="true">🗄</em>
-                </div>
-                <strong id="client-stat-total" class="client-stat-value">0</strong>
-              </article>
-              <article class="client-stat-card">
-                <div class="client-stat-card-head">
-                  <span>当前在线设备</span>
-                  <em class="client-stat-icon success" aria-hidden="true">📶</em>
-                </div>
-                <strong id="client-stat-online" class="client-stat-value success">0</strong>
-              </article>
-              <article class="client-stat-card">
-                <div class="client-stat-card-head">
-                  <span>已违规拦截</span>
-                  <em class="client-stat-icon danger" aria-hidden="true">⛔</em>
-                </div>
-                <strong id="client-stat-blocked" class="client-stat-value danger">0</strong>
-              </article>
-            </div>
-
-            <div class="client-charts-grid">
-              <article class="client-chart-card">
-                <div class="panel-head compact">
-                  <div>
-                    <h3>生态分布</h3>
-                  </div>
-                  <span class="client-chart-hint">按客户端软件统计</span>
-                </div>
-                <div id="client-ecosystem-chart" class="client-donut-chart" role="img" aria-label="设备生态分布图">
-                  <div id="client-ecosystem-tooltip" class="client-donut-tooltip" hidden></div>
-                </div>
-                <div id="client-ecosystem-legend" class="client-donut-legend"></div>
-                <p id="client-ecosystem-empty" class="client-chart-empty" hidden>暂无设备分布数据。</p>
-              </article>
-              <article class="client-chart-card">
-                <div class="panel-head compact">
-                  <div class="client-chart-title-wrap">
-                    <span class="client-chart-title-icon" aria-hidden="true">🏆</span>
-                    <h3>历史高频设备 TOP 10</h3>
-                  </div>
-                  <span class="client-chart-hint">点击设备筛选</span>
-                </div>
-                <div id="client-top-devices-chart" class="client-bar-chart" role="img" aria-label="历史设备TOP10柱状图"></div>
-                <p id="client-top-devices-empty" class="client-chart-empty" hidden>暂无播放历史设备数据。</p>
-              </article>
-            </div>
-
-            <div class="user-table-wrap">
-              <table class="user-table">
-                <thead>
-                  <tr>
-                    <th>用户</th>
-                    <th>设备名称 / ID</th>
-                    <th>使用软件</th>
-                    <th>最后活动时间</th>
-                  </tr>
-                </thead>
-                <tbody id="client-devices-body"></tbody>
-              </table>
-            </div>
-          </section>
-        </div>
+        <div id="client-workspace" class="cc-workspace"></div>
       </section>
 
       <section id="view-calendar" class="view-section">
@@ -792,8 +651,7 @@
       </section>
 
       <section id="view-bot-assistant" class="view-section">
-        <header class="notification-page-head">
-          <div><span class="notification-eyebrow">消息与自动化</span><h2>通知配置</h2><p>让每一次播放与新片入库，都有及时的回应。</p></div>
+        <header class="notification-page-head page-toolbar">
           <div class="notification-overview" aria-live="polite"><span>已接入渠道 <strong id="notification-channel-count">0</strong></span><span id="notification-platform-state">读取配置中</span></div>
         </header>
         <div class="dashboard-grid logs-grid">
@@ -882,7 +740,7 @@
                         </div>
                         <p class="hint-text">默认通知全部用户；选择指定用户后，再勾选下方 Emby 用户。</p>
                         <div id="notify-playback-user-picker" class="notify-playback-user-picker">
-                          <div class="notify-playback-user-picker-head"><strong>当前 Emby 用户列表</strong><button id="notify-playback-users-refresh" class="ghost-btn" type="button">刷新</button></div>
+                          <div class="notify-playback-user-picker-head"><strong>当前 Emby 用户列表</strong><button id="notify-playback-users-refresh" class="ghost-btn vm-refresh-btn" type="button">刷新</button></div>
                           <p id="notify-playback-users-status" class="hint-text">正在读取用户列表…</p>
                           <div id="notify-playback-users-list" class="notify-playback-user-list"></div>
                         </div>
@@ -910,7 +768,7 @@
                         <label class="toggle-row field-span-2">
                           <div>
                             <strong>启用 Telegram 命令菜单</strong>
-                            <p class="toggle-desc">支持 /help、/check 等命令</p>
+                            <p class="toggle-desc">支持媒体命令；管理员私聊可用 /docker 查看及更新容器</p>
                           </div>
                           <input id="bot-enable-commands" type="checkbox">
                         </label>
@@ -1078,8 +936,34 @@
       </section>
 
       <section id="view-task-center" class="view-section">
-        <div class="dashboard-grid logs-grid">
-          <section class="panel">
+        <div class="task-center-toolbar">
+          <nav id="task-center-tabs" class="task-center-tabs" aria-label="任务来源">
+          <button type="button" class="is-active" data-task-center-tab="emby" aria-pressed="true">媒体服务器任务</button>
+          <button type="button" data-task-center-tab="moviepilot" aria-pressed="false">MoviePilot 管理</button>
+        </nav>
+          <div class="page-toolbar-actions"><div id="task-center-page-actions"></div><button type="button" class="ghost-btn" data-task-discover>发现影视 →</button></div>
+        </div>
+        <div id="task-center-emby-panel" class="dashboard-grid logs-grid"><section id="task-center-scheduled-host" class="panel"></section></div>
+        <div id="task-center-moviepilot-panel" hidden>
+          <nav id="moviepilot-workbench-tabs" class="moviepilot-workbench-tabs" aria-label="MoviePilot 管理">
+            <button type="button" class="is-active" data-moviepilot-workbench-tab="subscriptions" aria-pressed="true">我的订阅</button>
+            <button type="button" data-moviepilot-workbench-tab="downloads" aria-pressed="false">下载任务</button>
+            <button type="button" data-moviepilot-workbench-tab="organize" aria-pressed="false">整理状态</button>
+          </nav>
+          <p id="task-center-moviepilot-note" class="task-center-moviepilot-note" hidden>MoviePilot 尚未连接，请先在 AI 配置中完成连接。<button type="button" class="ghost-btn" data-task-mp-settings>连接设置 →</button></p>
+          <section id="moviepilot-subscriptions-panel" class="moviepilot-operation-panel panel" hidden>
+            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 自动订阅</p><h3>我的订阅</h3><p>订阅会按 MoviePilot 当前站点、规则、下载器和整理策略自动执行。</p></div><div><select id="moviepilot-subscriptions-status" aria-label="订阅状态"><option value="all">全部状态</option><option value="r">进行中</option><option value="s">已暂停</option></select><button id="moviepilot-subscriptions-refresh" class="ghost-btn vm-refresh-btn" type="button">刷新</button></div></header>
+            <div id="moviepilot-subscriptions-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 订阅…</div></div>
+          </section>
+
+          <section id="moviepilot-downloads-panel" class="moviepilot-operation-panel panel" hidden>
+            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 下载器</p><h3>下载任务</h3><p>任务状态来自当前 MoviePilot 已配置的下载器。</p></div><div><select id="moviepilot-downloads-status" aria-label="下载状态"><option value="all">全部任务</option><option value="downloading">下载中</option><option value="paused">已暂停</option><option value="completed">已完成</option></select><button id="moviepilot-downloads-refresh" class="ghost-btn vm-refresh-btn" type="button">刷新</button></div></header>
+            <div id="moviepilot-downloads-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 下载任务…</div></div>
+          </section>
+
+          <section id="moviepilot-organize-panel" class="moviepilot-operation-panel panel" hidden>
+            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 媒体整理</p><h3>整理状态</h3><p>查看 MoviePilot 转移记录与最近入库内容。</p></div><div><select id="moviepilot-organize-status" aria-label="整理状态"><option value="all">全部记录</option><option value="failed">失败</option><option value="success">成功</option></select><button id="moviepilot-organize-refresh" class="ghost-btn vm-refresh-btn" type="button">刷新</button></div></header>
+            <div id="moviepilot-organize-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 整理记录…</div></div>
           </section>
         </div>
       </section>
@@ -1089,17 +973,11 @@
           <section class="panel">
             <div class="config-shell drive115-shell">
               <div class="config-main">
-                <div class="drive115-page-head">
-                  <div>
-                    <p class="section-label">115网盘</p>
-                    <h3>115网盘 - 115账号配置</h3>
-                  </div>
-                </div>
                 <div class="drive115-workbench-grid">
                   <section class="settings-card drive115-card drive115-login-card">
                     <div class="settings-card-head drive115-card-head">
                       <div class="drive115-login-title">
-                        <span class="drive115-login-icon">🍪</span>
+                        <span class="drive115-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="5"></circle><path d="m11.5 11.5 8-8H22V6h-3v3h-3l-1 1M6.5 15h.01"></path></svg></span>
                         <div>
                           <h4>115 登录凭证</h4>
                           <p>填写 115 Cookie，并设置默认转存目录。</p>
@@ -1143,12 +1021,15 @@
 
                   <section class="settings-card drive115-card drive115-qr-card">
                     <div class="settings-card-head">
+                      <span class="drive115-card-icon is-qr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V4h4m8 0h4v4M4 16v4h4m12-4v4h-4"></path><rect x="8" y="8" width="3" height="3" rx=".5"></rect><path d="M14 8h2v3m-8 3v2h3m3-2h2v2h-2"></path></svg></span>
+                      <div>
                       <h4>扫码获取 Cookie</h4>
                       <p>生成二维码后，用 115 App 扫码确认登录。</p>
+                      </div>
                     </div>
                     <div class="drive115-qr-box">
                       <div class="drive115-qr-controls">
-                        <select id="drive115-qr-client">
+                        <select id="drive115-qr-client" aria-label="扫码登录客户端">
                           <option value="qandroid" selected>115生活(Android端)</option>
                           <option value="android">115网盘(Android端)</option>
                           <option value="ios">115网盘(iPad/iPhone端)</option>
@@ -1165,7 +1046,7 @@
                         警告：扫码登录属于非官方接口，若二维码无法登录，请改用手动 Cookie。
                       </div>
                       <div id="drive115-qr-panel" class="drive115-qr-panel">
-                        <div id="drive115-qr-placeholder" class="drive115-qr-placeholder">点击“生成二维码”后在 115 App 内扫码</div>
+                        <div id="drive115-qr-placeholder" class="drive115-qr-placeholder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"></rect><rect x="15" y="3" width="6" height="6" rx="1"></rect><rect x="3" y="15" width="6" height="6" rx="1"></rect><path d="M15 15h3v3h3m0-3v-3m-6 9v-3m3 3h3"></path></svg><span>生成二维码后<br>在 115 App 内扫码</span></div>
                         <img id="drive115-qr-image" alt="115 登录二维码" hidden>
                         <p id="drive115-qr-status">未生成二维码。</p>
                       </div>
@@ -1174,8 +1055,11 @@
 
                   <section class="settings-card drive115-card drive115-transfer-card">
                     <div class="settings-card-head">
+                      <span class="drive115-card-icon is-transfer" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 16H6a4 4 0 0 1 0-8h2m8 0h2a4 4 0 0 1 0 8h-2M8 12h8m-3-3 3 3-3 3"></path></svg></span>
+                      <div>
                       <h4>链接转存</h4>
                       <p>先解析分享资源，确认无误后再提交转存。</p>
+                      </div>
                     </div>
                     <div class="settings-subgrid">
                       <label class="field field-span-2">
@@ -1200,8 +1084,11 @@
 
                   <section class="settings-card drive115-card drive115-records-card">
                     <div class="settings-card-head">
+                      <span class="drive115-card-icon is-records" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v5h5M4.8 9a8 8 0 1 1-.3 5M12 8v4l3 2"></path></svg></span>
+                      <div>
                       <h4>转存记录</h4>
                       <p>保留最近解析和转存状态，方便排查失败原因。</p>
+                      </div>
                     </div>
                     <div id="drive115-records" class="drive115-records">
                       <div class="empty-state">暂无 115 转存记录。</div>
@@ -1217,7 +1104,7 @@
 
       <section id="view-strm-115" class="view-section is-loading" aria-busy="true">
         <div class="strm115-page-shell">
-          <div id="strm115-load-panel" class="strm115-load-panel"><p id="strm115-load-message" role="status" aria-live="polite">正在读取 STRM 配置与同步状态…</p><button id="strm115-load-retry" type="button" hidden>重新读取</button><div class="strm115-loading-overview" aria-hidden="true"></div><div class="strm115-loading-cards" aria-hidden="true"><div></div><div></div></div></div>
+          <div id="strm115-load-panel" class="strm115-load-panel"><p id="strm115-load-message" role="status" aria-live="polite">正在读取 STRM 配置与同步状态…</p><button class="vm-refresh-btn" id="strm115-load-retry" type="button" hidden>重新读取</button><div class="strm115-loading-overview" aria-hidden="true"></div><div class="strm115-loading-cards" aria-hidden="true"><div></div><div></div></div></div>
           <section class="strm115-overview" aria-label="播放流程与同步概况">
             <div class="strm115-pipeline" aria-label="播放流程示意，不代表连接状态">
               <div class="strm115-pipeline-title"><span>PLAYBACK ROUTE</span><small>播放流程</small></div>
@@ -1240,14 +1127,14 @@
           <section class="strm115-console" aria-labelledby="strm115-console-title">
             <div class="strm115-console-head">
               <div>
-                <p>CONFIGURATION</p>
+                <p>连接配置</p>
                 <div class="strm115-config-title"><h4 id="strm115-console-title">连接与生成</h4><span id="strm115-draft-state" role="status">配置已保存</span></div>
-                <span>扫描网盘目录，生成由 VistaMirror 签名的稳定 STRM 文件。</span>
+                <span>连接云盘，生成稳定的 STRM 播放文件。</span>
               </div>
               <div class="strm115-service-state"><label class="strm115-switch" title="启用 115 STRM">
                 <input id="strm115-enabled" type="checkbox">
                 <span>启用服务</span>
-              </label><span id="strm115-engine-badge" class="strm115-engine-badge">等待配置</span></div>
+              </label><span id="strm115-engine-badge" class="strm115-engine-badge">等待配置</span><span id="strm115-entry-state" class="strm115-entry-state">播放入口未检测</span></div>
             </div>
             <section class="strm115-config-section" aria-label="播放配置">
               <div class="strm115-section-title"><span><b>01</b> 播放地址</span><small>Emby 可访问的直连入口</small></div>
@@ -1255,8 +1142,8 @@
               <label class="strm115-field-wide"><span>播放服务地址</span><input id="strm115-public-base-url" type="url" placeholder="例如 https://strm.example.com（反代到 8099）"></label>
               <div class="strm115-field-wide strm115-entry-tools"><a id="strm115-open-emby" target="_blank" rel="noopener noreferrer">打开 Emby ↗</a><button id="strm115-entry-check" type="button">检测入口</button><span id="strm115-entry-result" role="status">网页入口用于浏览媒体库；/d/ 链接用于读取视频。</span></div>
               <label><span>链接格式</span><select id="strm115-link-format"><option value="short_named">短地址 + 原始文件名（推荐）</option><option value="signed">旧版签名链接</option><option value="named">旧版签名链接 + 文件名</option></select></label>
-              <label><span>已有文件</span><input value="智能更新：内容相同跳过，地址变更更新" readonly></label>
-              <label class="strm115-field-wide"><span>链接示例（非播放地址）</span><input id="strm115-url-example" readonly></label>
+              <div class="strm115-update-hint"><span>智能更新</span><small>内容相同跳过，地址变更时更新。</small></div>
+              <div class="strm115-field-wide strm115-example"><span>链接示例</span><div><input id="strm115-url-example" aria-label="链接示例（非播放地址）" readonly><button id="strm115-copy-example" type="button" title="复制链接格式示例，此地址不能播放">复制</button></div></div>
               </div>
             </section>
             <section class="strm115-config-section" aria-label="文件生成">
@@ -1279,38 +1166,32 @@
               </div>
             </details>
             <p id="strm115-save-feedback" class="strm115-footnote" role="status" aria-live="polite"></p>
-            <div class="strm115-config-footer"><span>修改后先保存，再执行同步或播放测试。</span><div class="strm115-commandbar"><button id="strm115-save-btn" class="is-primary" type="button">保存配置</button></div></div>
+            <div class="strm115-config-footer"><span id="strm115-footer-state" role="status">配置已保存</span><div class="strm115-commandbar"><button id="strm115-save-btn" class="is-primary" type="button">保存配置</button></div></div>
           </section>
           <aside class="strm115-operations" aria-label="STRM 操作与状态">
             <section class="strm115-operation-card strm115-playback-test">
-              <div class="strm115-test-heading"><span class="strm115-test-symbol" aria-hidden="true">▶</span><div><p>PLAYBACK LAB</p><h4>播放链路测试</h4></div><span class="strm115-test-limit">1 KiB</span></div><p class="strm115-test-description">从已同步的视频中选择一部，验证直链解析与数据读取。</p>
+              <div class="strm115-test-heading"><span class="strm115-test-symbol" aria-hidden="true">▶</span><div><p>播放检测</p><h4>播放链路测试</h4></div><span class="strm115-test-limit">1 KiB</span></div><p class="strm115-test-description">从已同步的视频中选择一部，验证直链解析与数据读取。</p>
               <label for="strm115-test-file">已同步视频（最多 50 项）</label>
               <select id="strm115-test-file"><option value="">请先同步视频</option></select>
-              <div class="strm115-commandbar"><button id="strm115-playback-test" class="is-primary" type="button">测试播放链路</button><button id="strm115-reload-samples" type="button">刷新视频列表</button></div>
-              <p id="strm115-test-result" role="status"><span>① 地址解析</span><span>② 视频读取</span><span>③ 分段读取</span><small>只读取 1 KiB；起播和拖动仍需在 Emby 验证。</small></p>
+              <div class="strm115-commandbar"><button id="strm115-playback-test" title="读取视频前 1 KiB 并检查分段响应；完整播放和拖动请在 Emby 验证。" class="is-primary" type="button">测试播放链路</button><button class="vm-refresh-btn" id="strm115-reload-samples" type="button">刷新视频列表</button></div>
+              <div id="strm115-test-result" role="status" aria-live="polite"><div class="strm115-test-steps"><span>① 解析地址<small>等待检测</small></span><span>② 读取视频<small>等待检测</small></span><span>③ 分段读取<small>等待检测</small></span></div><small>只读取 1 KiB；完整起播和拖动请在 Emby 验证。</small></div>
               <a id="strm115-test-link" hidden target="_blank" rel="noopener noreferrer">打开视频链接 ↗</a>
             </section>
-            <section class="strm115-operation-card">
-              <div class="strm115-section-title"><span>同步与维护</span><small>使用已保存配置</small></div>
+            <section class="strm115-operation-card strm115-sync-card">
+              <div class="strm115-section-title"><span>同步与维护</span><button id="strm115-log-btn" class="strm115-text-action" title="查看同步、文件处理及播放解析的完整记录。" type="button">运行日志 ↗</button></div>
             <div class="strm115-commandbar">
-              <button id="strm115-sync-btn" class="is-primary" type="button">开始同步</button>
-              <button id="strm115-rewrite-links-btn" type="button">更新播放链接</button>
-              <button id="strm115-preview-btn" type="button">快速校验</button>
+              <button id="strm115-sync-btn" title="扫描源目录并生成 STRM；安全增量会继续已保存的断点。" class="is-primary" type="button">开始同步</button>
+              <button id="strm115-rewrite-links-btn" title="修改地址或链接格式后使用；只更新已有 STRM，不重扫云盘。" type="button">更新播放链接</button>
+              <button id="strm115-preview-btn" title="校验源目录连接和现有索引，不生成或删除文件。" type="button">快速校验</button>
 
 
 
-              <button id="strm115-emby-refresh-btn" type="button">提交 Emby 刷库</button>
-              <button id="strm115-log-btn" type="button">运行日志</button>
-            </div><details class="strm115-maintenance"><summary>高级维护 <small>全量同步与文件清理</small></summary><div class="strm115-commandbar"><button id="strm115-full-sync-btn" type="button">开始受控全量</button><button id="strm115-cleanup-preview-btn" type="button">预览待清理文件</button></div><div id="strm115-cleanup-list" hidden></div><button id="strm115-cleanup-confirm-btn" type="button" disabled>确认清理 0 项</button></details>
-            </section>
-            <p id="strm115-rewrite-result" class="strm115-footnote" role="status">切换链接格式后先保存，再点击“更新播放链接”，最后提交 Emby 刷库。无需重扫网盘。</p>
-            <section class="strm115-operation-card strm115-runtime-card">
-              <div class="strm115-section-title"><span>同步回执</span><small>最近一次记录</small></div>
-            <div id="strm115-sync-progress" class="strm115-progress" hidden role="status" aria-live="polite"></div>
-            <div class="strm115-monitor">
-              <div id="strm115-status" class="strm115-status">等待配置。</div>
-              <div class="strm115-log-teaser">同步预览、生成结果与每次播放跳转均会记录。点击“运行日志”查看最近记录。</div>
+
             </div>
+            <div class="strm115-sync-receipt"><div id="strm115-sync-progress" class="strm115-progress" hidden role="status" aria-live="polite"></div><div id="strm115-status" class="strm115-status" role="status">等待配置。</div></div>
+            <div class="strm115-after-sync"><span>同步后刷新 Emby 媒体库</span><button id="strm115-emby-refresh-btn" title="通知 Emby 扫描媒体库，让新文件或更新后的链接被识别。" type="button">提交刷库 ↗</button></div>
+            <p id="strm115-rewrite-result" class="strm115-footnote" role="status">修改链接格式后：先保存 → 更新播放链接 → 提交刷库。</p>
+            <details class="strm115-maintenance"><summary>高级维护 <small>全量同步与文件清理</small></summary><div class="strm115-commandbar"><button id="strm115-full-sync-btn" title="按批次扫描全部源目录；完成后标记云盘已移除的文件。" type="button">开始受控全量</button><button id="strm115-cleanup-preview-btn" title="列出待清理的本地 STRM，预览不会删除文件。" type="button">预览待清理文件</button></div><div id="strm115-cleanup-list" hidden></div><button id="strm115-cleanup-confirm-btn" type="button" disabled>确认清理 0 项</button></details>
             </section>
             <p class="strm115-footnote">播放入口 <code>/d/</code> · 容器端口 <code>8099</code><br>外部地址需映射至播放端口。安全增量会保存断点，下次继续。</p>
           </aside>
@@ -1329,13 +1210,14 @@
             </div>
             <div class="strm115-log-actions">
               <button id="strm115-log-expand" type="button" aria-pressed="false">放大</button>
-              <button id="strm115-log-refresh-btn" type="button">刷新</button>
+              <button class="vm-refresh-btn" id="strm115-log-refresh-btn" type="button">刷新</button>
               <button id="strm115-log-close-btn" type="button" aria-label="关闭运行日志">×</button>
             </div>
           </header>
           <div class="strm115-log-toolbar">
             <input id="strm115-log-search" type="search" placeholder="搜索文件名、操作或错误…" aria-label="搜索已载入日志">
-            <select id="strm115-log-level" aria-label="日志级别"><option value="important" selected>重要事件</option><option value="all">全部级别</option><option value="info">INFO 信息</option><option value="warning">WARN 警告</option><option value="error">ERROR 错误</option></select>
+            <select id="strm115-log-level" aria-label="日志级别"><option value="important" selected>重要事件</option><option value="all">全部级别</option><option value="info">信息</option><option value="warning">警告</option><option value="error">错误</option></select>
+            <select id="strm115-log-category" aria-label="日志分类"><option value="all">全部操作</option><option value="playback">播放</option><option value="sync">同步</option><option value="file">文件</option><option value="error">错误</option></select>
             <select id="strm115-log-limit" aria-label="载入条数"><option value="100">100 条</option><option value="500" selected>500 条</option><option value="1000">1000 条</option></select>
             <label><input id="strm115-log-follow" type="checkbox" checked> 自动跟随</label>
             <label><input id="strm115-log-wrap" type="checkbox" checked> 自动换行</label>
@@ -1344,19 +1226,14 @@
             <button id="strm115-log-download" type="button">下载</button>
           </div>
           <div id="strm115-log-list" class="strm115-log-list" tabindex="0" role="region" aria-label="STRM 运行日志"></div>
-          <footer class="strm115-log-footer"><span id="strm115-log-status" role="status">等待更新</span><span id="strm115-log-count">0 条</span><span id="strm115-log-scope">搜索与导出仅限已载入日志</span></footer>
+          <footer class="strm115-log-footer"><span id="strm115-log-status" role="status">等待更新</span><span id="strm115-log-count">0 条</span><button id="strm115-log-new" type="button" hidden>回到最新日志</button><span id="strm115-log-scope">搜索与导出仅限已载入日志</span></footer>
         </section>
       </div>
 
       <section id="view-hdhive" class="view-section">
         <div class="dashboard-grid logs-grid">
           <section class="panel hdhive-shell">
-            <div class="hdhive-page-head">
-              <div>
-                <p class="section-label">HDHive OpenAPI</p>
-                <h3>影巢资源搜索</h3>
-                <p>确认作品身份后搜索资源，解锁时显示积分并转存到 115。</p>
-              </div>
+            <div class="hdhive-page-head page-toolbar">
               <span id="hdhive-status-badge" class="tmdb-status-badge is-off">未配置</span>
             </div>
 
@@ -1427,7 +1304,7 @@
                 </div>
                 <div class="drive115-actions-row">
                   <button id="hdhive-authorize-btn" class="primary-btn" type="button">前往影巢授权</button>
-                  <button id="hdhive-refresh-btn" class="ghost-btn" type="button">刷新状态</button>
+                  <button id="hdhive-refresh-btn" class="ghost-btn vm-refresh-btn" type="button">刷新状态</button>
                   <button id="hdhive-disconnect-btn" class="ghost-btn danger-text" type="button">解除授权</button>
                 </div>
               </section>
@@ -1482,64 +1359,6 @@
                 <div class="empty-state">暂无影巢操作记录。</div>
               </div>
             </section>
-          </section>
-        </div>
-      </section>
-
-      <section id="view-moviepilot-search" class="view-section">
-        <div class="moviepilot-search-shell">
-          <section class="moviepilot-search-hero panel">
-            <div id="moviepilot-explore-sources" class="moviepilot-explore-sources" role="tablist" aria-label="探索内容来源">
-              <button class="is-active" type="button" data-moviepilot-source="tmdb_trending">TheMovieDb</button>
-              <button type="button" data-moviepilot-source="douban_movies">豆瓣</button>
-              <button type="button" data-moviepilot-source="platform_iqiyi">爱奇艺</button>
-              <button type="button" data-moviepilot-source="platform_tencent">腾讯视频</button>
-              <button type="button" data-moviepilot-source="platform_youku">优酷</button>
-              <button type="button" data-moviepilot-source="platform_bilibili">B站</button>
-              <button type="button" data-moviepilot-source="bangumi_calendar">Bangumi</button>
-              <button type="button" data-moviepilot-source="douban_showing">正在热映</button>
-            </div>
-            <form id="moviepilot-search-form" class="moviepilot-search-form">
-              <span aria-hidden="true">⌕</span>
-              <input id="moviepilot-search-input" type="search" autocomplete="off" placeholder="搜索电影、剧集以及更多…" aria-label="搜索 MoviePilot 影视">
-              <button id="moviepilot-search-submit" class="primary-btn" type="submit">搜索</button>
-            </form>
-            <nav id="moviepilot-workbench-tabs" class="moviepilot-workbench-tabs" aria-label="MoviePilot 工作台">
-              <button class="is-active" type="button" data-moviepilot-workbench-tab="explore">探索</button>
-              <button type="button" data-moviepilot-workbench-tab="subscriptions">我的订阅</button>
-              <button type="button" data-moviepilot-workbench-tab="downloads">下载任务</button>
-              <button type="button" data-moviepilot-workbench-tab="organize">整理状态</button>
-            </nav>
-          </section>
-
-          <section id="moviepilot-explore-panel" class="moviepilot-search-content panel">
-            <div id="moviepilot-explore-filters" class="moviepilot-explore-filters" aria-label="MoviePilot 探索筛选"></div>
-            <div class="moviepilot-search-toolbar">
-              <div id="moviepilot-search-tabs" class="moviepilot-search-tabs" role="tablist" aria-label="搜索结果类型">
-                <button class="is-active" type="button" role="tab" aria-selected="true" data-moviepilot-filter="all">▦ 全部</button>
-                <button type="button" role="tab" aria-selected="false" data-moviepilot-filter="movie">▰ 电影</button>
-                <button type="button" role="tab" aria-selected="false" data-moviepilot-filter="tv">▣ 电视剧</button>
-                <button type="button" role="tab" aria-selected="false" data-moviepilot-filter="anime">▤ 动漫</button>
-              </div>
-            </div>
-            <div id="moviepilot-search-results" class="moviepilot-result-grid">
-              <div class="moviepilot-empty-state"><strong>⌕</strong><span>搜索 MoviePilot 中的电影、剧集和动漫。</span></div>
-            </div>
-          </section>
-
-          <section id="moviepilot-subscriptions-panel" class="moviepilot-operation-panel panel" hidden>
-            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 自动订阅</p><h3>我的订阅</h3><p>订阅会按 MoviePilot 当前站点、规则、下载器和整理策略自动执行。</p></div><div><select id="moviepilot-subscriptions-status" aria-label="订阅状态"><option value="all">全部状态</option><option value="r">进行中</option><option value="s">已暂停</option></select><button id="moviepilot-subscriptions-refresh" class="ghost-btn" type="button">刷新</button></div></header>
-            <div id="moviepilot-subscriptions-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 订阅…</div></div>
-          </section>
-
-          <section id="moviepilot-downloads-panel" class="moviepilot-operation-panel panel" hidden>
-            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 下载器</p><h3>下载任务</h3><p>任务状态来自当前 MoviePilot 已配置的下载器。</p></div><div><select id="moviepilot-downloads-status" aria-label="下载状态"><option value="all">全部任务</option><option value="downloading">下载中</option><option value="paused">已暂停</option><option value="completed">已完成</option></select><button id="moviepilot-downloads-refresh" class="ghost-btn" type="button">刷新</button></div></header>
-            <div id="moviepilot-downloads-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 下载任务…</div></div>
-          </section>
-
-          <section id="moviepilot-organize-panel" class="moviepilot-operation-panel panel" hidden>
-            <header class="moviepilot-operation-head"><div><p class="section-label">MOVIEPILOT · 媒体整理</p><h3>整理状态</h3><p>查看 MoviePilot 转移记录与最近入库内容。</p></div><div><select id="moviepilot-organize-status" aria-label="整理状态"><option value="all">全部记录</option><option value="failed">失败</option><option value="success">成功</option></select><button id="moviepilot-organize-refresh" class="ghost-btn" type="button">刷新</button></div></header>
-            <div id="moviepilot-organize-list" class="moviepilot-operation-list"><div class="empty-state">正在读取 MoviePilot 整理记录…</div></div>
           </section>
         </div>
       </section>
@@ -1755,10 +1574,6 @@
             <div class="config-shell">
               <div class="config-main">
                 <div class="config-grid settings-core-grid">
-                  <div class="mc-page-head field-span-2">
-                    <h3>媒体库配置</h3>
-                    <p>连接媒体服务器，并为海报、公网请求设置兜底策略。</p>
-                  </div>
 
                   <section class="settings-card mc-group field-span-2">
                     <div class="mc-group-label" id="media-server-config-title">媒体服务器核心</div>
@@ -1829,7 +1644,7 @@
       </section>
 
       <section id="view-ai-config" class="view-section ai-workspace">
-        <header class="ai-page-head"><div><span class="ai-eyebrow">INTELLIGENCE / CONNECTIONS</span><h2>AI 配置</h2><p>连接模型、接入工具，让媒体问答各就其位。</p></div><span class="ai-protocol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg> <span id="ai-protocol-label">OpenAI 兼容接口</span></span></header>
+
         <div class="ai-nav" role="tablist" aria-label="AI 配置分区">
           <button type="button" role="tab" id="ai-tab-ai" aria-controls="ai-panel-ai" aria-selected="true" data-ai-tab="ai"><span class="ai-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg></span><span><strong>模型连接</strong><small>服务地址 · 密钥 · 模型参数</small></span><span class="ai-state" data-ai-state="ai">读取中</span></button>
           <button type="button" role="tab" id="ai-tab-mp" aria-controls="ai-panel-mp" aria-selected="false" tabindex="-1" data-ai-tab="mp"><span class="ai-nav-icon">↗</span><span><strong>MoviePilot 工具</strong><small>MCP 连接与能力检查</small></span><span class="ai-state" data-ai-state="mp">读取中</span></button>
@@ -1838,25 +1653,27 @@
         <div class="ai-layout">
           <div class="ai-panels">
             <section id="ai-panel-ai" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-ai" data-ai-panel="ai">
-              <header class="ai-card-head"><div><span class="ai-eyebrow">01 / MODEL CONNECTION</span><h3>模型连接</h3><p>选择你的模型服务，保存后用于 Telegram 媒体问答。</p></div></header>
+              <header class="ai-card-head"><div><span class="ai-eyebrow">模型服务</span><h3>模型连接</h3><p>配置服务地址、密钥和模型，保存后用于助手与 Telegram。</p></div><span class="ai-protocol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg> <span id="ai-protocol-label">OpenAI 兼容接口</span></span></header>
               <div class="ai-card-body">
                 <div class="ai-toggle"><div><strong>启用 AI 助手</strong><p>私聊直接提问，群聊使用 /ai。关闭时仍可测试模型。</p></div><label class="tmdb-switch"><input id="ai-enabled" type="checkbox" aria-label="启用 AI 助手"><span class="tmdb-switch-slider"></span></label></div>
-                <div class="ai-param-grid ai-two"><label class="field"><span>问答模式</span><select id="ai-agent-enabled"><option value="false">规则问答（现有流程）</option><option value="true">Agent · 多步工具执行</option></select><small>Agent 根据工具结果继续查询，完成后汇总；模型需支持工具调用。</small></label><label class="field"><span>Agent 最多模型轮次</span><input id="ai-agent-max-steps" type="number" min="2" max="10" value="6"><small>默认 6 轮，最多 10 次工具调用。多轮会增加调用费用。</small></label></div>
+                <h4 class="ai-form-heading">服务连接<span>按服务商提供的接口填写</span></h4>
 <div class="ai-param-grid ai-two"><label class="field"><span>API 协议</span><select id="ai-protocol"><option value="chat">OpenAI · Chat Completions</option><option value="responses">OpenAI · Responses</option><option value="anthropic">Claude · Messages</option><option value="gemini">Gemini · 原生接口</option></select><small>按服务商实际提供的接口选择，不按模型名称猜测。</small></label><label class="field"><span>鉴权方式</span><select id="ai-auth-mode"><option value="auto">按协议自动选择</option><option value="bearer">Authorization: Bearer</option><option value="x-api-key">x-api-key</option><option value="x-goog-api-key">x-goog-api-key</option><option value="none">无鉴权（本地服务）</option></select></label></div><p id="ai-protocol-hint" class="ai-note"></p>
                 <label class="field"><span>接口地址 · Base URL</span><input id="ai-base-url" type="text"  placeholder="https://api.openai.com/v1"><small>填写所选协议的接口根地址，不要填写具体调用方法。</small></label>
                 <label class="field"><span>API Key</span><div class="password-field"><input id="ai-api-key" type="password" autocomplete="new-password" placeholder="输入密钥"><button id="ai-api-key-toggle" type="button" class="eye-btn password-toggle" aria-label="显示或隐藏密钥" data-target="ai-api-key" data-open="false">◉</button></div><small>密钥仅保存在服务器；留空保留现有密钥。</small></label>
-                <div class="ai-model-row"><div class="field"><label for="ai-model">模型 ID</label><div id="ai-model-picker" class="ai-model-picker"><div class="ai-model-input-shell"><svg class="ai-model-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg><input id="ai-model" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ai-model-options" aria-describedby="ai-models-feedback" placeholder="选择或输入模型 ID"><button id="ai-models-btn" class="ai-model-icon-btn" type="button" title="刷新模型列表" aria-label="刷新模型列表"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1"/></svg></button><button id="ai-model-toggle" class="ai-model-icon-btn" type="button" title="展开全部模型" aria-label="展开全部模型" aria-expanded="false" aria-controls="ai-model-options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div><div id="ai-model-menu" class="ai-model-menu" hidden><div id="ai-model-menu-heading" class="ai-model-menu-heading"></div><div id="ai-model-options" role="listbox" aria-label="可用模型"></div><p id="ai-model-empty" class="ai-model-empty" hidden></p></div></div></div></div>
+                <div class="ai-model-row"><div class="field"><label for="ai-model">模型 ID</label><div id="ai-model-picker" class="ai-model-picker"><div class="ai-model-input-shell"><svg class="ai-model-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4M9 9h6v6H9z"/></svg><input id="ai-model" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ai-model-options" aria-describedby="ai-models-feedback" placeholder="选择或输入模型 ID"><button id="ai-models-btn" class="ai-model-icon-btn vm-refresh-btn" type="button" title="刷新模型列表" aria-label="刷新模型列表"></button><button id="ai-model-toggle" class="ai-model-icon-btn" type="button" title="展开全部模型" aria-label="展开全部模型" aria-expanded="false" aria-controls="ai-model-options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button></div><div id="ai-model-menu" class="ai-model-menu" hidden><div id="ai-model-menu-heading" class="ai-model-menu-heading"></div><div id="ai-model-options" role="listbox" aria-label="可用模型"></div><p id="ai-model-empty" class="ai-model-empty" hidden></p></div></div></div></div>
                 <p id="ai-models-feedback" class="ai-note" role="status">支持手动输入；读取列表不会发送对话。</p>
+                <h4 class="ai-form-heading">运行方式<span>控制助手的任务执行范围</span></h4>
+                <div class="ai-param-grid ai-two"><label class="field"><span>问答模式</span><select id="ai-agent-enabled"><option value="false">规则问答（现有流程）</option><option value="true">Agent · 多步工具执行</option></select><small>Agent 根据工具结果继续查询，完成后汇总；模型需支持工具调用。</small></label><label class="field"><span>最多模型轮次</span><input id="ai-agent-max-steps" type="number" min="2" max="10" value="6"><small>默认 6 轮，可设为 2–10 轮；多轮会增加调用费用。</small></label></div>
                 <details class="ai-advanced"><summary>高级兼容设置<span>参数 / 流式 / 请求头</span></summary><div class="ai-param-grid ai-two"><label class="field"><span>温度发送方式</span><select id="ai-temperature-mode"><option value="custom">发送自定义温度</option><option value="default">服务商默认（不发送）</option></select></label><label class="field"><span>回复长度发送方式</span><select id="ai-token-limit-mode"><option value="custom">发送自定义上限</option><option value="default">服务商默认（不发送）</option></select></label></div><div class="ai-param-grid">
                   <label class="field"><span>温度</span><input id="ai-temperature" type="number" min="0" max="2" step="0.1" placeholder="0.4"><small>越低越稳定，越高越发散。</small></label>
                   <label class="field"><span>最大回复 Token</span><input id="ai-max-tokens" type="number" min="128" max="131072" step="1" placeholder="800"><small>128–131072，实际上限由模型决定。</small></label>
                   <label class="field"><span>上下文预算（K Token）</span><input id="ai-context-tokens-k" type="number" min="4" max="1024" step="1" placeholder="64"><small>请按模型能力设置，4–1024。</small></label>
 </div><div class="ai-param-grid ai-two"><label class="field"><span>Chat 回复长度参数</span><select id="ai-chat-token-field"><option value="max_tokens">max_tokens（传统兼容接口）</option><option value="max_completion_tokens">max_completion_tokens（新接口）</option></select></label><label class="field"><span>思考深度（OpenAI 协议）</span><select id="ai-reasoning-effort"><option value="default">服务商默认（不发送）</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select><small>只发送所选值，不保证每个模型都支持；原生 Claude/Gemini 使用默认策略。</small></label><label class="field"><span>Telegram 回复方式</span><select id="ai-stream-enabled"><option value="true">流式请求</option><option value="false">普通请求（不使用流式）</option></select></label></div><label class="field ai-header-field"><span>自定义请求头 · JSON</span><textarea id="ai-extra-headers" rows="3" autocomplete="off" spellcheck="false" placeholder='{"User-Agent": "VistaMirror/1.0", "anthropic-version": "2023-06-01"}'></textarea><small id="ai-extra-headers-hint">留空保留已保存的请求头；填写时整体替换。值只保存在服务器。</small></label><label class="ai-clear-headers"><input id="ai-clear-headers" type="checkbox"> 清除已保存的自定义请求头</label></details>
               </div>
-              <footer class="ai-card-footer"><p id="ai-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="ai">重新读取</button><button class="primary-btn" type="button" data-ai-save="ai">保存模型配置</button></div></footer>
+              <footer class="ai-card-footer"><p id="ai-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn vm-refresh-btn" type="button" data-ai-reload="ai">重新读取</button><button class="primary-btn" type="button" data-ai-save="ai">保存模型配置</button></div></footer>
             </section>
             <section id="ai-panel-mp" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-mp" data-ai-panel="mp" hidden>
-              <header class="ai-card-head"><div><span class="ai-eyebrow">02 / TOOL CONNECTION</span><h3>MoviePilot 工具</h3><p>独立管理 MCP 连接，修改这里不会覆盖模型配置。</p></div></header>
+              <header class="ai-card-head"><div><span class="ai-eyebrow">工具接入</span><h3>MoviePilot 工具</h3><p>独立管理 MCP 连接，修改这里不会覆盖模型配置。</p></div></header>
               <div class="ai-card-body">
                 <div class="ai-toggle"><div><strong>启用 MoviePilot</strong><p>为影视工作台接入订阅、下载和整理能力。</p></div><label class="tmdb-switch"><input id="moviepilot-enabled" type="checkbox" aria-label="启用 MoviePilot"><span class="tmdb-switch-slider"></span></label></div>
                 <label class="field"><span>MoviePilot API 地址</span><input id="moviepilot-base-url" type="url"  placeholder="http://moviepilot:3001"></label>
@@ -1864,50 +1681,31 @@
                 <label class="field"><span>请求超时（秒）</span><input id="moviepilot-timeout-seconds" type="number" min="3" max="60" step="1" placeholder="12"><small>允许 3–60 秒。</small></label>
                 <details class="ai-advanced"><summary>已接入能力<span>只读诊断</span></summary><p class="ai-note">读取服务器已保存配置所连接的 MCP 工具。</p><button id="moviepilot-capabilities-btn" class="ghost-btn" type="button">读取已接入能力</button><pre id="moviepilot-capabilities-output">尚未读取。</pre></details>
               </div>
-              <footer class="ai-card-footer"><p id="moviepilot-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="mp">重新读取</button><button class="primary-btn" type="button" data-ai-save="mp">保存工具配置</button></div></footer>
+              <footer class="ai-card-footer"><p id="moviepilot-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn vm-refresh-btn" type="button" data-ai-reload="mp">重新读取</button><button class="primary-btn" type="button" data-ai-save="mp">保存工具配置</button></div></footer>
             </section>
             <section id="ai-panel-directory" class="ai-config-card" role="tabpanel" aria-labelledby="ai-tab-directory" data-ai-panel="directory" hidden>
-              <header class="ai-card-head"><div><span class="ai-eyebrow">03 / LOCAL KNOWLEDGE</span><h3>本地目录分类</h3><p>为“韩影、国漫”等查询提供明确的本地目录映射。</p></div></header>
+              <header class="ai-card-head"><div><span class="ai-eyebrow">目录映射</span><h3>本地目录分类</h3><p>为“韩影、国漫”等查询提供明确的本地目录映射。</p></div></header>
               <div class="ai-card-body">
                 <p class="ai-info">填写 VistaMirror 容器内可访问的路径。配置保存到服务器，多设备共用。</p>
                 <label class="field"><span>媒体根目录</span><input id="library-directory-root-path" type="text"  placeholder="/mnt/media"><small>留空并保存可移除当前首个根目录；其他根目录保持不变。</small></label>
                 <div class="ai-param-grid ai-two"><label class="field"><span>目录名称</span><input id="library-directory-root-name" type="text"  placeholder="本地媒体库"></label><label class="field"><span>最大扫描层级</span><input id="library-directory-max-depth" type="number" min="1" max="8" step="1" placeholder="4"></label></div>
                 <label class="field"><span>分类映射</span><textarea id="library-directory-categories" rows="6" spellcheck="false" placeholder="亚洲电影 | 韩影,日影 | 电影/亚洲电影&#10;国产动漫 | 国漫 | 动漫/国产动漫"></textarea><small>每行：分类名 | 别名（逗号分隔，可留空） | 相对路径</small></label>
               </div>
-              <footer class="ai-card-footer"><p id="library-directory-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn" type="button" data-ai-reload="directory">重新读取</button><button class="primary-btn" type="button" data-ai-save="directory">保存目录配置</button></div></footer>
+              <footer class="ai-card-footer"><p id="library-directory-feedback" role="status" aria-live="polite">正在读取服务器配置…</p><div><button class="ghost-btn vm-refresh-btn" type="button" data-ai-reload="directory">重新读取</button><button class="primary-btn" type="button" data-ai-save="directory">保存目录配置</button></div></footer>
             </section>
           </div>
           <aside class="ai-side">
-            <section class="ai-test-card" id="ai-test-card"><span class="ai-eyebrow">CONNECTION CHECK</span><h3>连接实验室</h3><p id="ai-test-description">用当前表单发送一次简短对话，不会保存配置。可能产生少量模型调用费用。</p><div class="ai-test-target"><span>检测目标</span><strong id="ai-test-target">当前模型</strong></div><label class="field ai-test-mode"><span>检测方式</span><select id="ai-test-mode"><option value="text">文字回复</option><option value="stream">流式文字回复</option><option value="tools">Agent 工具调用（两轮）</option></select></label><button id="ai-test-btn" class="primary-btn" type="button">测试模型连接 <span>↗</span></button><button id="moviepilot-test-btn" class="primary-btn" type="button" hidden>测试 MCP 连接 <span>↗</span></button><div id="ai-test-result" class="ai-test-result" data-state="idle" role="status" aria-live="polite"><span class="ai-result-label">等待测试</span><p>保存与测试独立进行，测试通过不代表已保存。</p></div></section>
-            <section class="ai-help-card"><span class="ai-eyebrow">GOOD TO KNOW</span><h4 id="ai-help-title">先连接，再启用</h4><p id="ai-help-text">模型测试只验证当前服务能否返回回复。Telegram 消息、媒体查询及工具调用需要分别验证。</p><div class="ai-help-foot">每个分区独立保存 · 切换保留草稿</div></section>
+            <section class="ai-test-card" id="ai-test-card"><span class="ai-eyebrow">连接检测</span><h3>连接测试</h3><p id="ai-test-description">用当前表单发送一次简短对话，不会保存配置。可能产生少量模型调用费用。</p><div class="ai-test-target"><span>检测目标</span><strong id="ai-test-target">当前模型</strong></div><label class="field ai-test-mode"><span>检测方式</span><select id="ai-test-mode"><option value="text">文字回复</option><option value="stream">流式文字回复</option><option value="tools">Agent 工具调用（两轮）</option></select></label><button id="ai-test-btn" class="primary-btn" type="button">测试模型连接 <span>↗</span></button><button id="moviepilot-test-btn" class="primary-btn" type="button" hidden>测试 MCP 连接 <span>↗</span></button><div id="ai-test-result" class="ai-test-result" data-state="idle" role="status" aria-live="polite"><span class="ai-result-label">等待测试</span><p>保存与测试独立进行，测试通过不代表已保存。</p></div></section>
+            <section class="ai-help-card"><span class="ai-eyebrow">使用说明</span><h4 id="ai-help-title">先连接，再启用</h4><p id="ai-help-text">模型测试只验证当前服务能否返回回复。Telegram 消息、媒体查询及工具调用需要分别验证。</p><div class="ai-help-foot">每个分区独立保存 · 切换保留草稿</div></section>
           </aside>
         </div>
-        <section class="ai-agent-lab" aria-labelledby="ai-agent-lab-title">
-          <div><span class="ai-eyebrow">AGENT WORKSPACE</span><h3 id="ai-agent-lab-title">Agent 助手工作台</h3><p>描述你的目标，助手会调用工具、核对结果并继续处理。媒体库扫描、缺集巡检和 Emby 计划任务会先展示操作，确认后执行并继续汇总。同一会话可接着追问。</p></div>
-          <div class="ai-agent-examples"><button type="button" class="ghost-btn" data-agent-example="先检查网络，再查看《沧元图》的缺集情况。">诊断并查缺集</button><button type="button" class="ghost-btn" data-agent-example="列出媒体库和 Emby 计划任务，告诉我当前有哪些正在运行。">查看运行任务</button><button type="button" class="ghost-btn" data-agent-example="请扫描全部媒体库，提交后查询 Emby 任务状态。">扫描并核对状态</button></div>
-          <label class="field"><span>交给 Agent 的任务</span><textarea id="ai-agent-question" maxlength="2000" rows="3" placeholder="先查《仙逆》是否入库，再查缺集和 MoviePilot 订阅情况，告诉我哪些还需要补齐。"></textarea></label>
-          <div class="ai-agent-actions"><button id="ai-agent-run" class="primary-btn" type="button">开始任务</button><button id="ai-agent-stop" class="ghost-btn" type="button" disabled>停止</button><span id="ai-agent-status" role="status">尚未开始 · 会产生模型调用费用</span></div>
-          <div id="ai-agent-approval" class="ai-agent-approval" hidden><strong id="ai-agent-approval-title"></strong><p id="ai-agent-approval-summary"></p><p>确认后只提交一次，并继续调用模型汇总；停止后续步骤不会撤回已提交操作。10 分钟内有效。</p><button id="ai-agent-approve" class="primary-btn" type="button">确认执行并继续</button></div>
-          <ol id="ai-agent-steps" aria-label="工具执行记录"></ol><div id="ai-agent-answer" class="ai-agent-answer" aria-live="polite"></div><details><summary>本会话任务记录（最近一小时）</summary><div id="ai-agent-history" class="ai-agent-history"></div></details>
-        </section>
+
       </section>
 
       <section id="view-infra-docker" class="view-section infra-view">
         <div class="infra-page-shell">
-          <header class="infra-page-head infra-page-head-row">
-            <div class="infra-heading-context">
-              <h2>Docker 管理</h2>
-              <label class="infra-host-picker" hidden><span>服务器</span><select id="infra-docker-host-select" class="infra-select" aria-label="选择服务器"></select></label>
-            </div>
-            <div class="infra-toolbar">
-              <button class="infra-btn infra-activity-trigger" type="button" data-infra-action="toggle-docker-activity" aria-controls="infra-docker-activity-drawer" aria-label="查看操作活动">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 3 14 3-7h3"></path></svg>
-                <span>活动</span><b id="infra-activity-count" hidden>0</b>
-              </button>
-              <button class="infra-btn infra-btn-primary" type="button" data-infra-action="add-project">＋ 添加 Compose</button>
-            </div>
-          </header>
           <div class="infra-docker-hostbar">
+            <label class="infra-host-picker" hidden><span>服务器</span><select id="infra-docker-host-select" class="infra-select" aria-label="选择服务器"></select></label>
             <div class="infra-tabs" role="tablist" aria-label="Docker 数据类型">
               <button class="active" type="button" data-infra-docker-tab="containers"><span>容器</span><b data-infra-tab-count="containers">0</b></button>
               <button type="button" data-infra-docker-tab="projects"><span>Compose</span><b data-infra-tab-count="projects">0</b></button>
@@ -1915,13 +1713,19 @@
             </div>
 
             <div class="infra-toolbar">
-              <button class="infra-btn" type="button" data-infra-action="refresh-docker">刷新</button>
+              <button class="infra-btn infra-activity-trigger" type="button" data-infra-action="toggle-docker-activity" aria-controls="infra-docker-activity-drawer" aria-label="查看操作活动">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l3-7 3 14 3-7h3"></path></svg>
+                <span>活动</span><b id="infra-activity-count" hidden>0</b>
+              </button>
+              <button class="infra-btn infra-btn-primary" type="button" data-infra-action="add-project">＋ 添加 Compose</button>
+
+              <button class="infra-btn vm-refresh-btn" type="button" data-infra-action="refresh-docker">刷新</button>
               <button class="infra-btn" type="button" data-infra-action="check-updates">检查更新</button>
               <details class="infra-tools-menu">
                 <summary class="infra-btn">更多操作 <span aria-hidden="true">⌄</span></summary>
                 <div class="infra-tools-popover">
   <button class="infra-btn" type="button" data-infra-action="update-all" disabled>全部更新</button>
-                  <button class="infra-btn" type="button" data-infra-action="toggle-auto-refresh" aria-pressed="false"><span>自动刷新</span></button>
+                  <button class="infra-btn vm-refresh-btn" type="button" data-infra-action="toggle-auto-refresh" aria-pressed="false"><span>自动刷新</span></button>
                   <button class="infra-btn" type="button" data-infra-action="pull-image">拉取镜像</button>
                 </div>
               </details>
@@ -2080,7 +1884,7 @@
           <input id="project-log-search" type="search" placeholder="搜索动作 / 消息 / 详情">
         </label>
         <div class="project-log-actions">
-          <button id="project-log-refresh" class="primary-btn" type="button">刷新</button>
+          <button id="project-log-refresh" class="primary-btn vm-refresh-btn" type="button">刷新</button>
           <button id="project-log-download" class="ghost-btn" type="button">下载日志</button>
           <button id="project-log-clear" class="danger-ghost-btn" type="button">清空日志</button>
         </div>
@@ -2136,11 +1940,12 @@
     </div>
   </div>
 
-  <div id="uc-invite-modal" class="user-center-modal" hidden>
+  <div id="uc-invite-modal" class="user-center-modal" role="dialog" aria-modal="true" aria-labelledby="uc-invite-title" hidden>
     <div class="user-center-modal-panel invite-config-panel">
       <div class="invite-modal-title">
         <span class="invite-modal-icon">🔗</span>
-        <h3>生成邀请码</h3>
+        <h3 id="uc-invite-title">生成邀请码</h3>
+        <button id="uc-invite-close-btn" type="button" class="user-config-close-btn" aria-label="关闭邀请窗口">×</button>
       </div>
       <form id="uc-invite-form" class="invite-config-form">
         <label class="field">
@@ -2171,15 +1976,16 @@
         </label>
 
         <label class="field">
-          <span>权限继承源 (全量克隆)</span>
+          <span>邀请模板（标签）</span>
           <select id="uc-invite-template">
-            <option value="default">默认模板 (全库)</option>
-            <option value="family">家庭模板 (受限库)</option>
-            <option value="movie">电影模板 (电影库)</option>
-            <option value="series">剧集模板 (剧集库)</option>
+            <option value="default">默认模板</option>
+            <option value="family">家庭模板</option>
+            <option value="movie">电影模板</option>
+            <option value="series">剧集模板</option>
           </select>
         </label>
 
+        <div id="uc-invite-permission-summary" class="ucm-template-summary" role="status" aria-live="polite"></div>
         <div class="form-actions invite-modal-actions">
           <button id="uc-invite-cancel-btn" class="ghost-btn" type="button">取消</button>
           <button class="mint-btn" type="submit">生成链接</button>
@@ -2204,10 +2010,10 @@
     </div>
   </div>
 
-  <div id="uc-create-user-modal" class="user-center-modal" hidden>
+  <div id="uc-create-user-modal" class="user-center-modal" role="dialog" aria-modal="true" aria-labelledby="uc-create-title" hidden>
     <div class="user-center-modal-panel create-user-panel">
       <div class="create-user-header">
-        <h3>创建用户配置</h3>
+        <h3 id="uc-create-title">创建用户</h3>
         <button id="uc-create-user-close-icon-btn" class="invite-manage-close-icon" type="button" aria-label="关闭">×</button>
       </div>
 
@@ -2239,7 +2045,7 @@
             <label class="field">
               <span>账号状态</span>
               <select id="uc-create-status">
-                <option value="active">活跃正常</option>
+                <option value="active">账号正常</option>
                 <option value="disabled">禁用</option>
               </select>
             </label>
@@ -2270,7 +2076,7 @@
               </label>
             </div>
             <div class="create-preset-actions">
-              <button id="uc-create-refresh-source-users-btn" class="ghost-btn" type="button">刷新用户列表</button>
+              <button id="uc-create-refresh-source-users-btn" class="ghost-btn vm-refresh-btn" type="button">刷新用户列表</button>
               <button id="uc-create-apply-preset-btn" class="mint-btn" type="button">获取预设</button>
             </div>
           </article>
@@ -2281,7 +2087,7 @@
               <div class="create-policy-group">
                 <h4>媒体库策略</h4>
                 <label class="toggle-row"><span>允许远程访问</span><input id="uc-create-remote" type="checkbox"></label>
-                <label class="toggle-row"><span>允许 Live TV</span><input id="uc-create-livetv" type="checkbox"></label>
+                <label class="toggle-row"><span>允许直播</span><input id="uc-create-livetv" type="checkbox"></label>
               </div>
               <div class="create-policy-group">
                 <h4>杂项策略</h4>
@@ -2356,13 +2162,13 @@
     </div>
   </div>
 
-  <div id="uc-user-config-modal" class="user-center-modal" hidden>
+  <div id="uc-user-config-modal" class="user-center-modal" role="dialog" aria-modal="true" aria-labelledby="uc-config-title" hidden>
     <div class="user-center-modal-panel user-config-panel">
       <div class="user-config-header">
         <div class="user-config-head-main">
           <span class="user-config-head-icon" aria-hidden="true">👥</span>
           <div class="user-config-title">
-            <h3>编辑用户配置</h3>
+            <h3 id="uc-config-title">编辑用户</h3>
             <p>管理账号资料、库权限与高级策略</p>
           </div>
         </div>
@@ -2393,13 +2199,14 @@
             <label class="field">
               <span>账号状态</span>
               <select id="uc-config-status">
-                <option value="active">✅ 活跃正常</option>
+                <option value="active">账号正常</option>
                 <option value="disabled">已禁用</option>
               </select>
             </label>
             <label class="field">
               <span>到期日期</span>
-              <input id="uc-config-expiry" type="date">
+              <input id="uc-config-expiry" type="date" aria-describedby="uc-config-expiry-hint">
+              <small id="uc-config-expiry-hint">留空为长期有效，仅记录在本地管理层。</small>
             </label>
           </div>
         </section>
@@ -2446,7 +2253,7 @@
               <input id="uc-config-download" type="checkbox">
             </label>
             <label class="toggle-row">
-              <span>允许 Live TV</span>
+              <span>允许直播</span>
               <input id="uc-config-livetv" type="checkbox">
             </label>
           </div>
@@ -2520,7 +2327,7 @@
                         <span class="mc-label">连通性</span>
                         <div class="mc-control">
                           <span id="network-proxy-hint" class="mc-inline-hint">未配置代理，公网请求将直接连接。</span>
-                          <button id="media-network-reload" class="mc-link-btn" type="button">重新读取</button>
+                          <button id="media-network-reload" class="mc-link-btn vm-refresh-btn" type="button">重新读取</button>
                           <button id="network-test-btn" class="mc-link-btn" type="button">测试连接</button>
                         </div>
                       </div>
@@ -2528,16 +2335,51 @@
                     <p class="mc-group-foot">作用于 TMDB、登录海报墙等公网请求；Emby、Docker 等内网请求不受影响。</p>
                   </section>
 </div><footer><p data-service-feedback role="status"></p><div><button type="button" data-service-close>取消</button><button type="button" data-service-save>保存</button></div></footer></dialog>
-  <script src="missing-detail.js?v=20260918-1"></script>
-  <script src="strm-logs.js?v=20261006-workspace-7"></script>
-  <script src="script.js?v=20261006-strm-workspace-5"></script>
+
+  <div id="ai-assistant" class="pet-assistant" hidden>
+    <button id="ai-assistant-launcher" class="pet-launcher" type="button" aria-label="打开智能助手" aria-controls="ai-assistant-panel" aria-expanded="false">
+      <svg class="pet-mascot" viewBox="0 0 80 96" aria-hidden="true">
+        <defs><linearGradient id="pet-shell" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#dbeaf8"/></linearGradient><linearGradient id="pet-brand" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#4279ff"/><stop offset="1" stop-color="#25d6e8"/></linearGradient><linearGradient id="pet-glass" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#213c60"/><stop offset="1" stop-color="#112640"/></linearGradient></defs>
+        <g class="pet-body"><path d="M32 80v6m16-6v6" stroke="#92b8db" stroke-width="7" stroke-linecap="round"/><path d="M28 87h8m8 0h8" stroke="#508fd6" stroke-width="5" stroke-linecap="round"/>
+          <g class="pet-hand"><path d="m25 66-7 9" stroke="#b2cde5" stroke-width="8" stroke-linecap="round"/><circle cx="17" cy="76" r="4" fill="#f8fcff" stroke="#8bb4d9" stroke-width="1.5"/></g><path d="m55 66 7 9" stroke="#b2cde5" stroke-width="8" stroke-linecap="round"/><circle cx="63" cy="76" r="4" fill="#f8fcff" stroke="#8bb4d9" stroke-width="1.5"/>
+          <rect x="25" y="59" width="30" height="24" rx="11" fill="url(#pet-shell)" stroke="#9ec4e4" stroke-width="1.5"/><path d="m33 67 6 10 6-10 3 5" fill="none" stroke="url(#pet-brand)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <g class="pet-head"><rect class="pet-ear" x="5" y="30" width="8" height="17" rx="4" fill="#39cde0" stroke="#a7eef4" stroke-width="2"/><rect class="pet-ear" x="67" y="30" width="8" height="17" rx="4" fill="#39cde0" stroke="#a7eef4" stroke-width="2"/>
+          <rect x="11" y="15" width="58" height="47" rx="19" fill="url(#pet-shell)" stroke="#99bedf" stroke-width="1.5"/><path d="M23 21q17-5 34 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+          <rect x="18" y="25" width="44" height="28" rx="12" fill="url(#pet-glass)"/><path d="M24 29h17" stroke="#648db0" stroke-width="2" stroke-linecap="round" opacity=".3"/>
+          <g class="pet-eyes" fill="#8cebf6"><ellipse cx="30" cy="37" rx="3.2" ry="4"/><ellipse cx="50" cy="37" rx="3.2" ry="4"/></g><path d="M36 44q4 4 8 0" fill="none" stroke="#92edfa" stroke-width="1.8" stroke-linecap="round"/><circle cx="24" cy="43" r="2" fill="#5fa5d4" opacity=".45"/><circle cx="56" cy="43" r="2" fill="#5fa5d4" opacity=".45"/>
+        </g>
+      </svg>
+      <span class="pet-label">小镜助手</span><span id="ai-assistant-badge" class="pet-badge" hidden></span>
+    </button>
+    <section id="ai-assistant-panel" class="pet-panel" role="dialog" aria-modal="false" aria-labelledby="ai-agent-lab-title" hidden>
+      <header class="pet-header"><div><span class="pet-header-icon" aria-hidden="true"></span><div><h3 id="ai-agent-lab-title">智能助手</h3><p id="ai-assistant-header-status">随时待命</p></div></div><nav class="pet-header-actions" aria-label="对话操作"><button id="ai-assistant-history-toggle" type="button" aria-label="历史会话" title="历史会话" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.7 7M3 4v7h7"/><path d="M12 7v5l3 2"/></svg></button><button id="ai-assistant-new" type="button" aria-label="新会话" title="新会话"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v13H8l-4 4z"/><path d="M8 10h8m-4-4v8"/></svg></button><button id="ai-assistant-expand" type="button" aria-label="全屏显示" title="全屏显示" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg></button><button id="ai-assistant-close" type="button" aria-label="收起智能助手" title="收起"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></nav></header>
+      <section id="ai-assistant-history-panel" class="pet-history" aria-label="历史会话" hidden><div class="pet-history-heading">最近对话 <small>服务器保留最近一小时的任务</small></div><div id="ai-agent-history"></div></section>
+      <div id="ai-assistant-chat" class="pet-chat" tabindex="0" aria-label="助手对话记录">
+        <div id="ai-assistant-welcome" class="pet-welcome"><span aria-hidden="true">✦</span><h4>有什么需要我帮忙的？</h4><p>告诉我你的目标，我会查询信息、调用工具，并整理结果。需要执行操作时，会先请你确认。</p><div class="pet-examples"><button type="button" data-agent-example="列出 Docker 容器，告诉我哪些有更新。">查看容器</button><button type="button" data-agent-example="先查《仙逆》是否入库，再核对缺集和 MoviePilot 订阅情况。">查询缺集</button><button type="button" data-agent-example="列出媒体库和 Emby 计划任务，告诉我当前有哪些正在运行。">查看任务</button></div></div>
+        <div id="ai-assistant-past"></div>
+        <div id="ai-agent-current" hidden><div id="ai-agent-user-question" class="pet-message pet-user"></div><div class="pet-message pet-reply"><div id="ai-agent-summary" class="pet-execution-summary" hidden></div><div id="ai-agent-answer" class="pet-answer" aria-live="polite"></div><details id="ai-agent-trace"><summary>工具执行记录</summary><ol id="ai-agent-steps" aria-label="工具执行记录"></ol></details><div id="ai-agent-approval" class="pet-approval" hidden><strong id="ai-agent-approval-title"></strong><p id="ai-agent-approval-summary"></p><small>确认后执行并继续汇总。停止不会撤回已提交操作；确认 10 分钟内有效。</small><button id="ai-agent-approve" type="button">确认执行并继续</button></div></div></div>
+      </div>
+      <div class="pet-status"><span id="ai-agent-status" role="status">使用已保存的模型配置</span></div>
+      <div id="ai-assistant-shortcuts" class="pet-shortcuts" hidden><button type="button" data-agent-example="列出 Docker 容器，告诉我哪些有更新。">查看容器</button><button type="button" data-agent-example="核对《仙逆》的缺集情况。">查询缺集</button><button type="button" data-agent-example="检查网络连通性并说明失败原因。">检查网络</button></div>
+      <div class="pet-composer"><button id="ai-assistant-shortcuts-toggle" type="button" aria-label="快捷任务" title="快捷任务" aria-expanded="false">＋</button><label class="pet-sr-only" for="ai-agent-question">给智能助手发消息</label><textarea id="ai-agent-question" maxlength="2000" rows="1" placeholder="询问小镜，或交给我一个任务…"></textarea><button id="ai-agent-stop" type="button" aria-label="停止任务" title="停止任务" disabled hidden>■</button><button id="ai-agent-run" type="button" aria-label="发送消息" title="发送消息">➤</button></div>
+      <footer class="pet-footer"><span>Enter 发送 · Shift + Enter 换行</span><span>操作先确认 · 模型调用可能产生费用</span></footer>
+    </section>
+  </div>
+  <script src="missing-detail.js?v=20261012-workspace-2"></script>
+  <script src="missing.js?v=20261022-panel-1"></script>
+  <script src="strm-logs.js?v=20261015-playback-verify-1"></script>
+  <script src="playback-history.js?v=20261012-playback-cards-3"></script>
+  <script src="client-control.js?v=20261012-page-toolbar-1"></script>
+  <script src="user-center.js?v=20261012-page-toolbar-1"></script>
+  <script src="script.js?v=20261022-quality-panel-2"></script>
   <script src="ai-model-picker.js?v=20260927-picker-1"></script>
   <script src="ai-compatibility.js?v=20260927-agent-1"></script>
   <script src="ai-settings.js?v=20260928-agent-stream-1"></script>
-  <script src="ai-agent-workspace.js?v=20260929-workspace-4"></script>
-  <script src="infra.js?v=20261005-update-visibility-1"></script>
-  <script src="dashboard.js?v=20260923-library-card-1"></script>
-  <script src="content-ranking.js?v=20260922-1"></script>
+  <script src="ai-agent-workspace.js?v=20261007-xiaojing-idle-7"></script>
+  <script src="infra.js?v=20261021-update-cache-1"></script>
+  <script src="dashboard.js?v=20261014-poster-wall-1"></script>
+  <script src="content-ranking.js?v=20261022-panel-1"></script>
   <script>
     (function () {
       var storageKey = "embyPulseConfig";
@@ -2620,7 +2462,8 @@
       };
     })();
   </script>
-  <script src="connectivity.js?v=20260916-services-1"></script>
+  <script src="connectivity.js?v=20261007-refresh-1"></script>
   <script src="service-settings.js?v=20260926-save-1"></script>
+  <script src="discovery.js?v=20261016-ranking-detail-2"></script>
 </body>
 </html>

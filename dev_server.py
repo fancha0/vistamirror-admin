@@ -41,6 +41,11 @@ from datetime import date, datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from backend_modules.ranking_window import select_window
+from backend_modules.ranking_analysis import new_analysis, record_analysis, public_analysis
+from backend_modules.discovery_service import tmdb_discovery_path, library_status, bangumi_request, normalize_bangumi, normalize_discovery_detail, unified_discovery_search
+
+DISCOVERY_LIBRARY_CACHE = {}
+DISCOVERY_LIBRARY_LOCK = threading.Lock()
 
 from backend_modules.api_handlers.ai_directory_handlers import handle_directory_config
 from backend_modules.ai_agent_jobs import AGENT_JOBS
@@ -65,6 +70,7 @@ from backend_modules.moviepilot_config import (
     validate_moviepilot_config as module_validate_moviepilot_config,
 )
 from backend_modules.moviepilot_service_adapter import MoviePilotServiceAdapter, MoviePilotServiceError
+from backend_modules.missing_workspace import missing_status_counts, merge_missing_recheck
 from backend_modules.drive115_service import (
     Drive115Service,
     apply_drive115_env_overrides,
@@ -79,6 +85,7 @@ from backend_modules.drive115_service import (
     redact_drive115_payload,
 )
 from backend_modules.strm115_service import (
+    PlaybackAccessError,
     Strm115Service,
     default_strm115_config,
     merge_strm115_config,
@@ -101,7 +108,10 @@ from backend_modules.connectivity_service import targets as connectivity_targets
 from backend_modules.infra_service import InfraError, InfraService, set_registry_urlopen
 from backend_modules.ip_locator import build_ip_display
 from backend_modules.media_identity_service import MediaIdentityService
+from backend_modules.notification_poster import default_poster_bytes
 from backend_modules.notification_event_factory import PlaybackNotificationEventFactory, build_playback_image_candidates
+from backend_modules.playback_notification_card import build_playback_buttons
+from backend_modules.playback_watch_tracker import PlaybackWatchTracker
 from backend_modules.missing_episode_service import MissingEpisodeService
 from backend_modules.admin_auth_service import AdminAuthService, AuthConfig
 from backend_modules.notification_config import (
@@ -177,6 +187,7 @@ TELEGRAM_CHAT_ID_PATTERN = re.compile(r"^-?\d+$")
 
 STORE_LOCK = threading.Lock()
 LAST_WEBHOOK_LOCK = threading.Lock()
+PLAYBACK_WATCH_TRACKER = PlaybackWatchTracker()
 ANNUAL_RANKING_CACHE_LOCK = threading.Lock()
 STORE_FILE_NAME = "invites.json"
 LEGACY_STORE_FILE_NAME = "invite_store.json"
@@ -248,6 +259,8 @@ ADMIN_AUTH_SERVICE: AdminAuthService | None = None
 DRIVE115_QRCODE_LOCK = threading.Lock()
 STRM115_LOCK = threading.Lock()
 STRM115_SYNC_LOCK = threading.Lock()
+STRM115_PROGRESS_LOCK = threading.Lock()
+STRM115_LIVE_PROGRESS: dict[str, Any] = {}
 STRM115_SCHEDULE_STOP = threading.Event()
 DRIVE115_QRCODE_SESSIONS: dict[str, dict[str, Any]] = {}
 HDHIVE_OAUTH_LOCK = threading.Lock()
@@ -1167,6 +1180,8 @@ def _is_local_or_private_host(host: str) -> bool:
         return True
     if text.endswith(".local"):
         return True
+    if "." not in text:
+        return True  # Docker/container and intranet names are not public origins.
     return False
 
 
@@ -1679,7 +1694,17 @@ def _write_strm115_config_unlocked(config: dict[str, Any]) -> None:
 
 
 def _write_strm_event(**event: Any) -> None:
+    if event.get("action") in {"strm115_scan", "strm115_progress"}:
+        detail = event.get("detail") if isinstance(event.get("detail"), dict) else {}
+        with STRM115_PROGRESS_LOCK:
+            STRM115_LIVE_PROGRESS["progress"] = {key: detail[key] for key in ("scanned", "videos", "created", "updated", "failed", "pages", "remainingDirectories") if key in detail}
     _write_project_event(**sanitize_strm_event(event))
+
+
+def _begin_strm115_operation(label: str) -> None:
+    with STRM115_PROGRESS_LOCK:
+        STRM115_LIVE_PROGRESS.clear()
+        STRM115_LIVE_PROGRESS.update(operationLabel=label, progress={})
 
 
 def _strm115_schedule_loop() -> None:
@@ -1696,6 +1721,7 @@ def _strm115_schedule_loop() -> None:
             continue
         if not STRM115_SYNC_LOCK.acquire(blocking=False):
             continue
+        _begin_strm115_operation("正在同步")
         try:
             service = Strm115Service(config=config, index_path=STRM115_INDEX_FILE, drive=Drive115Service(_apply_drive115_env_overrides(_read_store_unlocked().get("drive115Config"))), event_callback=_write_strm_event)
             result = service.sync(mode="safe_incremental")
@@ -1883,7 +1909,7 @@ def _extract_moviepilot_subscribe_id(payload: Any) -> int | None:
                 return found
         kind = " ".join(str(value.get(key) or "") for key in ("type", "kind", "resource", "message")).lower()
         is_subscription = subscription_context or "subscr" in kind or "订阅" in kind or any(
-            key in value for key in ("tmdb_id", "tmdbId", "lack_episode", "lackEpisode", "start_episode", "startEpisode")
+            key in value for key in ("tmdb_id", "tmdbId", "media_id", "lack_episode", "lackEpisode", "start_episode", "startEpisode")
         )
         if is_subscription:
             found = as_positive_int(value.get("id"))
@@ -2205,6 +2231,18 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/moviepilot/search":
             self._handle_moviepilot_search()
+            return
+        if path == "/api/discovery/search":
+            self._handle_discovery_search()
+            return
+        if path == "/api/discovery/feed":
+            self._handle_discovery_feed()
+            return
+        if path == "/api/discovery/library":
+            self._handle_discovery_library()
+            return
+        if path == "/api/discovery/detail":
+            self._handle_discovery_detail()
             return
         if path == "/api/moviepilot/explore":
             self._handle_moviepilot_explore()
@@ -2613,11 +2651,27 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
 
         scan_limit = max(20, min(5000, scan_limit))
-        if _missing_scan_state_snapshot().get("running"):
+        series_id = str(payload.get("seriesId") or "").strip()
+        if series_id:
+            previous = self._read_missing_scan_cache()
+            if str((previous.get("debug") or {}).get("calculation") or "") != "shared_strict_ai_result":
+                self._send_json(400, {"ok": False, "error": "请先完成一次完整巡检。"})
+                return
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", series_id) or not any(
+                str(row.get("embySeriesId") or "") == series_id for row in previous.get("rows", [])
+            ):
+                self._send_json(400, {"ok": False, "error": "该作品已不在待处理结果中，请刷新结果。"})
+                return
+        started_at = datetime.now().isoformat(timespec="seconds")
+        # Claim the shared worker slot atomically: full and single scans must
+        # never race when committing the same snapshot.
+        with MISSING_SCAN_STATE_LOCK:
+            accepted = not MISSING_SCAN_STATE.get("running")
+            if accepted:
+                MISSING_SCAN_STATE.update(running=True, startedAt=started_at)
+        if not accepted:
             self._send_json(202, {"ok": True, "accepted": False, "status": _missing_scan_state_snapshot()})
             return
-
-        started_at = datetime.now().isoformat(timespec="seconds")
         _update_missing_scan_state(
             running=True,
             startedAt=started_at,
@@ -2626,6 +2680,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             progress={"phase": "starting", "completed": 0, "total": 0, "currentTitle": ""},
             summary={},
             warnings=[],
+            mode="single" if series_id else "full",
+            seriesId=series_id,
         )
         self._log_event(
             level="info",
@@ -2647,19 +2703,27 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         worker = threading.Thread(
             target=self._run_missing_scan_job,
-            kwargs={"service": service, "scan_limit": scan_limit},
+            kwargs={"service": service, "scan_limit": scan_limit, "series_id": series_id},
             name="missing-episode-scan",
             daemon=True,
         )
         worker.start()
         self._send_json(202, {"ok": True, "accepted": True, "status": _missing_scan_state_snapshot()})
 
-    def _run_missing_scan_job(self, *, service: MissingEpisodeService, scan_limit: int) -> None:
+    def _run_missing_scan_job(self, *, service: MissingEpisodeService, scan_limit: int, series_id: str = "") -> None:
         def update_progress(progress: dict[str, Any]) -> None:
             _update_missing_scan_state(progress=progress)
 
         try:
-            result = service.scan(scan_limit=scan_limit, progress_callback=update_progress)
+            if series_id:
+                update_progress({"phase": "comparing", "completed": 0, "total": 1})
+                checked = service.scan_one(series_id)["row"]
+                result = merge_missing_recheck(self._read_missing_scan_cache(), checked)
+                update_progress({"phase": "completed", "completed": 1, "total": 1, "currentTitle": checked.get("seriesName", "")})
+            else:
+                result = service.scan(scan_limit=scan_limit, progress_callback=update_progress)
+                if (result.get("debug") or {}).get("upstreamError"):
+                    raise RuntimeError("读取 Emby 剧集列表失败，上次结果已保留。")
         except urllib.error.HTTPError as err:
             raw_detail = err.read().decode("utf-8", errors="replace")
             detail = {"status": err.code, "error": raw_detail[:300], "scanLimit": scan_limit}
@@ -2692,7 +2756,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             _update_missing_scan_state(
                 running=False,
                 finishedAt=datetime.now().isoformat(timespec="seconds"),
-                error="缺集巡检失败，请检查 Emby/TMDB 配置。",
+                error="核对失败，上次结果已保留。请检查 Emby/TMDB 配置。",
                 progress={"phase": "failed"},
                 warnings=["缺集巡检失败，请检查 Emby/TMDB 配置。"],
             )
@@ -2714,8 +2778,8 @@ class AppHandler(SimpleHTTPRequestHandler):
             temporary_cache.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
             temporary_cache.replace(MISSING_SCAN_CACHE_FILE)
         except Exception as err:
-            # Cache failures must not block the completed scan response, but
-            # record them because the next page refresh cannot restore results.
+            # A failed commit is not a completed scan: retain the previous
+            # snapshot and expose a retryable error.
             self._log_event(
                 level="error",
                 module="system",
@@ -2724,6 +2788,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 status=500,
                 detail={"error": str(err)[:300]},
             )
+            _update_missing_scan_state(running=False, finishedAt=datetime.now().isoformat(timespec="seconds"),
+                                       error="结果保存失败，上次结果已保留。", progress={"phase": "failed"})
+            return
 
         summary = output.get("summary") if isinstance(output, dict) else {}
         self._log_event(
@@ -2835,6 +2902,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             {
                 "ok": True,
                 "summary": summary,
+                "statusCounts": missing_status_counts(rows),
                 "rows": filtered[:limit],
                 "total": len(filtered),
                 "warnings": warnings[:200],
@@ -3478,16 +3546,32 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": "请先配置 Emby 连接。"})
                 return
             offset = int(self._infra_query_value(query, "offset", "0"))
+            day = str(self._infra_query_value(query, "date", "") or "")
+            start_index = int(self._infra_query_value(query, "start", "0"))
+            if day:
+                try:
+                    date.fromisoformat(day)
+                except ValueError:
+                    self._send_json(400, {"ok": False, "error": "请选择有效的入库日期。"})
+                    return
             result = LIBRARY_TREND_SERVICE.get(base_url, api_key, offset,
-                lambda path: self._emby_request(base_url=base_url, api_key=api_key, path=path))
-            self._send_json(200, {"ok": True, "trend": result})
+                lambda path: self._emby_request(base_url=base_url, api_key=api_key, path=path),
+                force=self._infra_query_value(query, "force", "") in {"1", "true", "yes"},
+                day=day, start_index=start_index)
+            self._send_json(200, {"ok": True, "day" if day else "trend": result})
+        except ValueError:
+            self._send_json(400, {"ok": False, "error": "日期或分页参数不正确，请选择最近 30 天的日期。"})
         except Exception:
             self._send_json(502, {"ok": False, "error": "入库趋势读取失败，请检查 Emby 连接后重试。"})
 
     def _handle_infra_docker_check_updates_get(self, query: str) -> None:
         host_id = self._infra_query_value(query, "hostId")
         force = self._infra_query_value(query, "force") in {"1", "true", "yes"}
-        self._infra_response(lambda: {"updates": _infra_service().check_image_updates(host_id, force=force)})
+        background = self._infra_query_value(query, "background") in {"1", "true", "yes"}
+        self._infra_response(lambda: {"updates": (
+            _infra_service().image_updates_snapshot(host_id, force=force) if background
+            else _infra_service().check_image_updates(host_id, force=force)
+        )})
 
     def _handle_infra_container_update(self) -> None:
         body = self._read_json_body()
@@ -3809,7 +3893,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             if service is None: raise ValueError("工具服务尚未就绪")
             from backend_modules.ai_agent_operations import AgentOperations
             from backend_modules.ai_runtime_service import AIRuntimeService
-            key = "web-agent:" + owner
+            conversation_id = payload.get("conversationId", "")
+            if not isinstance(conversation_id, str) or len(conversation_id) > 64 or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for c in conversation_id):
+                raise ValueError("会话标识无效")
+            key = "web-agent:" + owner + (":" + conversation_id if conversation_id else "")
             runtime = AIRuntimeService(service, conversation_key=key)
             def finished(outcome):
                 self._log_event(level="warning" if outcome.status == "failed" else "info", module="ai", action="web_ai_agent_finished", message="网页 Agent 执行结束。", detail={**request_diagnostics(config), "status": outcome.status, "steps": outcome.steps, "modelRequests": outcome.model_requests})
@@ -3820,7 +3907,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 provider = AIToolProvider(service, conversation_key=key, rich=False)
                 self._log_event(level="info", module="ai", action="web_ai_agent_started", message="网页 Agent 开始执行。", detail=request_diagnostics(config))
                 return AITaskAgent(registry=provider.build_registry(), config=config, proposal=AgentOperations(service).prepare).run(question.strip(), context=context, cancelled=cancelled, on_step=on_step)
-            task_id = AGENT_JOBS.start(owner, run, question=question.strip(), finished=finished)
+            task_id = AGENT_JOBS.start(owner, run, question=question.strip(), finished=finished, conversation_id=conversation_id)
             self._send_json(202, {"ok": True, "task": {"id": task_id, "status": "running", "steps": [], "text": ""}})
         except KeyError:
             self._send_json(404, {"ok": False, "error": "任务不存在或不属于当前会话"})
@@ -4263,6 +4350,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "资源页码无效。"})
             return
         filters = payload.get("filters") if isinstance(payload.get("filters"), dict) else {}
+        resource_sort = str(payload.get("sort") or "original")
+        if resource_sort != "original" and resource_sort not in MoviePilotServiceAdapter.RESOURCE_SORTS:
+            self._send_json(400, {"ok": False, "error": "资源排序方式无效。"})
+            return
         config, error = self._moviepilot_effective_config()
         if error:
             self._send_json(400, {"ok": False, "error": error})
@@ -4283,8 +4374,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self._send_json(422, {"ok": False, "error": "MoviePilot 未能确认可用于 PT 搜索的 TMDB 媒体身份。"})
                 return
             query_type = "tv" if media_type == "anime" else media_type
-            refresh = adapter.invoke_named_tool("search_torrents", {"tmdb_id": int(tmdb_id), "media_type": query_type})
-            result_args = {"page": page}
+            refresh = adapter.invoke_named_tool("search_torrents", {"tmdb_id": int(tmdb_id), "media_type": query_type}) if payload.get("refresh") is not False else {"ok": True}
+            result_args = {"page": page, "tmdb_id": int(tmdb_id), "media_type": query_type}
+            if payload.get("sort"):
+                result_args["sort"] = resource_sort
             for source_key, target_key in (("site", "site"), ("season", "season"), ("freeState", "free_state"), ("resolution", "resolution"), ("edition", "edition"), ("videoCode", "video_code"), ("releaseGroup", "release_group"), ("titlePattern", "title_pattern")):
                 value = filters.get(source_key)
                 if value not in (None, ""):
@@ -4299,6 +4392,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             self._send_json(502, {"ok": False, "error": str(err)})
             return
         refresh_error = str(refresh.get("message") or "") if not refresh.get("ok") else ""
+        if refresh_error and not normalized["items"]:
+            self._send_json(502, {"ok": False, "error": refresh_error, "searchError": refresh_error})
+            return
         self._log_event(level="info" if not refresh_error else "warning", module="moviepilot", action="moviepilot_resource_search", message="MoviePilot 资源搜索完成。" if not refresh_error else "MoviePilot 资源刷新失败，已返回缓存结果。", status=200, detail={"tmdbId": tmdb_id, "mediaType": query_type, "page": page, "resultCount": len(normalized["items"]), "identityResolved": bool(resolved_identity), "refreshError": refresh_error, "elapsedMs": elapsed_ms})
         self._send_json(200, {"ok": True, "refreshSucceeded": not bool(refresh_error), "searchError": refresh_error, "identity": resolved_identity, "items": normalized["items"], "filters": normalized["filters"], "totalCount": normalized["totalCount"], "page": normalized["page"], "totalPages": normalized["totalPages"], "elapsedMs": elapsed_ms})
 
@@ -4551,6 +4647,135 @@ class AppHandler(SimpleHTTPRequestHandler):
             },
         )
 
+    def _handle_discovery_search(self) -> None:
+        payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            if payload is not None:
+                self._send_json(400, {"ok": False, "error": "请求内容无效。"})
+            return
+        with STORE_LOCK:
+            config = _apply_moviepilot_env_overrides(_read_store_unlocked().get("moviePilotConfig"))
+        search = None
+        if config.get("enabled") and not _validate_moviepilot_config(config)[1]:
+            search = MoviePilotServiceAdapter(config).search_catalog
+        try:
+            result = unified_discovery_search(payload, moviepilot_search=search, tmdb_fetch=self._hdhive_tmdb_fetcher)
+        except (ValueError, TypeError):
+            self._send_json(400, {"ok": False, "error": "搜索条件无效，请输入片名、片名加年份或 TMDB 编号。"})
+            return
+        except RuntimeError as error:
+            self._send_json(502, {"ok": False, "error": str(error)})
+            return
+        self._log_event(level="info", module="moviepilot", action="discovery_search_completed", message="统一作品搜索完成。", status=200, detail={"provider": result["provider"], "resultCount": len(result["items"])})
+        self._send_json(200, result)
+
+    def _handle_discovery_feed(self) -> None:
+        payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            if payload is not None: self._send_json(400, {"ok": False, "error": "请求内容无效。"})
+            return
+        try:
+            if payload.get("source", "tmdb") not in {"tmdb", "bangumi", "bangumi_calendar"}:
+                raise ValueError("推荐来源无效。")
+            if payload.get("source") in {"bangumi", "bangumi_calendar"}:
+                path, body = bangumi_request(payload)
+                request = urllib.request.Request("https://api.bgm.tv" + path, data=json.dumps(body).encode() if body else None, headers={"User-Agent": "VistaMirror/1.0 (https://github.com/lishiya003/VistaMirror)", "Accept": "application/json", "Content-Type": "application/json"})
+                with _urlopen_global(request, timeout=20) as response:
+                    data = json.loads(response.read(4 * 1024 * 1024).decode())
+                calendar = payload.get("source") == "bangumi_calendar"
+                weekday = int((payload.get("filters") or {}).get("weekday") or 0)
+                if not 0 <= weekday <= 7:
+                    raise ValueError("星期筛选无效。")
+                rows = [row for day in data if not weekday or day.get("weekday", {}).get("id") == weekday for row in day.get("items", [])] if calendar else data.get("data", [])
+                items = [normalize_bangumi(row) for row in rows if not row.get("nsfw")]
+                page = int(payload.get("page") or 1)
+                total = len(items) if calendar else int(data.get("total") or 0)
+                self._send_json(200, {"ok": True, "items": items, "page": page, "hasMore": not calendar and page * 24 < total, "total": total})
+                return
+            path, media_type, page, single = tmdb_discovery_path(payload)
+            data = self._hdhive_tmdb_fetcher(path)
+            if not isinstance(data, dict):
+                raise RuntimeError("TMDB 返回了无效数据。")
+            rows = [data] if single else data.get("results", [])
+            items = [MoviePilotServiceAdapter.normalize_tmdb_media_detail(row, media_type=media_type) for row in rows if isinstance(row, dict)]
+            self._send_json(200, {"ok": True, "items": items, "page": page, "hasMore": not single and page < min(500, int(data.get("total_pages") or 0)), "total": 1 if single else data.get("total_results", 0)})
+        except (ValueError, TypeError):
+            self._send_json(400, {"ok": False, "error": "发现推荐筛选参数无效。"})
+        except urllib.error.HTTPError as err:
+            self._send_json(502, {"ok": False, "error": f"推荐来源请求失败（HTTP {err.code}），请检查连接配置后重试。"})
+        except Exception as err:
+            message = "请先在网络与服务中启用并保存 TMDB 凭据。" if "Token" in str(err) else "推荐来源暂时无法连接，请检查网络代理后重试。"
+            self._send_json(502, {"ok": False, "error": message})
+
+    def _handle_discovery_detail(self) -> None:
+        payload = self._read_json_body()
+        if not isinstance(payload, dict):
+            if payload is not None: self._send_json(400, {"ok": False, "error": "请求内容无效。"})
+            return
+        bangumi_id = str(payload.get("bangumiId") or "")
+        if bangumi_id:
+            if not re.fullmatch(r"[1-9]\d{0,8}", bangumi_id):
+                self._send_json(400, {"ok": False, "error": "Bangumi 编号无效。"})
+                return
+            try:
+                request = urllib.request.Request(f"https://api.bgm.tv/v0/subjects/{bangumi_id}", headers={"User-Agent": "VistaMirror/1.0 (https://github.com/lishiya003/VistaMirror)"})
+                with _urlopen_global(request, timeout=20) as response:
+                    data = json.loads(response.read(4 * 1024 * 1024).decode())
+                self._send_json(200, {"ok": True, "detail": normalize_bangumi(data)})
+            except Exception:
+                self._send_json(502, {"ok": False, "error": "Bangumi 详情暂时无法读取。"})
+            return
+        media_type = str(payload.get("mediaType") or "")
+        tmdb_id = str(payload.get("tmdbId") or "")
+        if media_type not in {"movie", "tv"} or not re.fullmatch(r"[1-9]\d{0,8}", tmdb_id):
+            self._send_json(400, {"ok": False, "error": "影视身份无效。"})
+            return
+        try:
+            appended = "credits,external_ids,recommendations,similar" + (",aggregate_credits" if media_type == "tv" else "")
+            data = self._hdhive_tmdb_fetcher(f"/{media_type}/{tmdb_id}?language=zh-CN&append_to_response={appended}")
+            detail = normalize_discovery_detail(data, media_type)
+            self._send_json(200, {"ok": True, "detail": detail})
+        except Exception:
+            self._send_json(502, {"ok": False, "error": "详细资料暂时无法读取，可稍后重试。"})
+
+    def _handle_discovery_library(self) -> None:
+        payload = self._read_json_body()
+        if not isinstance(payload, dict) or not isinstance(payload.get("items"), list) or len(payload["items"]) > 80:
+            self._send_json(400, {"ok": False, "error": "每次最多核对 80 个影视身份。"})
+            return
+        items = [{"tmdbId": str(item.get("tmdbId") or "")[:12], "mediaType": str(item.get("mediaType") or "")[:10]} for item in payload["items"] if isinstance(item, dict)]
+        with STORE_LOCK:
+            config = _apply_emby_env_overrides(_read_store_unlocked().get("embyConfig"))
+        base = self._resolve_emby_api_base(config)
+        key = str(config.get("apiKey") or "")
+        fingerprint = hashlib.sha256(f"{base}|{key}".encode()).hexdigest()
+        rows, complete = [], False
+        if base and key:
+            with DISCOVERY_LIBRARY_LOCK:
+                cached = DISCOVERY_LIBRARY_CACHE.get(fingerprint)
+                if cached and time.monotonic() - cached[0] < 120:
+                    rows, complete = cached[1], cached[2]
+                else:
+                    try:
+                        for start in range(0, 10000, 1000):
+                            query = urllib.parse.urlencode({"Recursive": "true", "IncludeItemTypes": "Movie,Series", "Fields": "ProviderIds", "StartIndex": start, "Limit": 1000})
+                            result = self._emby_request(base_url=base, api_key=key, path=f"/Items?{query}")
+                            batch = result.get("Items") if isinstance(result, dict) else None
+                            if not isinstance(batch, list):
+                                break
+                            rows.extend(batch)
+                            total = result.get("TotalRecordCount")
+                            if (total is not None and len(rows) >= int(total)) or (total is None and len(batch) < 1000):
+                                complete = True
+                                break
+                            if not batch:
+                                break
+                    except Exception:
+                        complete = False
+                    DISCOVERY_LIBRARY_CACHE.clear()
+                    DISCOVERY_LIBRARY_CACHE[fingerprint] = (time.monotonic(), rows, complete)
+        self._send_json(200, {"ok": True, "items": library_status(items, rows, complete), "complete": complete})
+
     def _handle_moviepilot_explore(self) -> None:
         payload = self._read_json_body()
         if payload is None:
@@ -4694,7 +4919,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         if source_url:
             parsed_source = urllib.parse.urlsplit(source_url)
             host = str(parsed_source.hostname or "").lower()
-            allowed_cdn_suffixes = (".qpic.cn", ".hdslb.com", ".iqiyipic.com", ".ykimg.com", ".youku.com", ".doubanio.com")
+            allowed_cdn_suffixes = (".qpic.cn", ".hdslb.com", ".iqiyipic.com", ".ykimg.com", ".youku.com", ".doubanio.com", ".bgm.tv", ".bangumi.tv")
             if parsed_source.scheme != "https" or parsed_source.username or parsed_source.password or not any(host.endswith(suffix) for suffix in allowed_cdn_suffixes):
                 self._send_json(400, {"ok": False, "error": "海报来源不受支持。"})
                 return
@@ -4719,7 +4944,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 if remote_host.endswith(".doubanio.com"):
                     request_headers["Referer"] = "https://movie.douban.com/"
                 request = urllib.request.Request(remote_url, headers=request_headers)
-                with urllib.request.urlopen(request, timeout=12) as response:
+                with _urlopen_global(request, timeout=12) as response:
                     content_type = str(response.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
                     content_length = int(response.headers.get("Content-Length") or 0)
                     if content_length > 5 * 1024 * 1024:
@@ -5136,6 +5361,10 @@ class AppHandler(SimpleHTTPRequestHandler):
     def _handle_strm115_status_get(self) -> None:
         try:
             status = self._strm115_service().status()
+            status["running"] = STRM115_SYNC_LOCK.locked()
+            if status["running"]:
+                with STRM115_PROGRESS_LOCK:
+                    status.update(copy.deepcopy(STRM115_LIVE_PROGRESS))
         except Exception as err:
             self._send_json(502, {"ok": False, "error": str(err)})
             return
@@ -5194,7 +5423,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             result = self._strm115_service().test_playback(str(payload.get("fileId") or ""), user_agent=self.headers.get("User-Agent", ""))
         except Exception as err:
             self._log_event(level="error", module="strm115", action="strm115_test_failed", message="播放链路测试失败。", detail={"error": str(err)})
-            self._send_json(502, {"ok": False, "error": str(err)})
+            self._send_json(502, {"ok": False, "error": str(err), "testStage": getattr(err, "test_stage", "config")})
             return
         self._log_event(level="info", module="strm115", action="strm115_test_done", message="播放链路测试通过。", detail={"name": result.get("fileName"), "readBytes": result.get("readBytes"), "elapsedMs": result.get("elapsedMs")})
         self._send_json(200, result)
@@ -5208,6 +5437,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             if not STRM115_SYNC_LOCK.acquire(blocking=False):
                 raise RuntimeError("已有 STRM 同步正在执行，请稍后刷新状态。")
+            _begin_strm115_operation("正在校验" if mode == "quick_verify" else "正在预览" if dry_run else "正在同步")
             try:
                 result = self._strm115_service().sync(dry_run=dry_run, mode=mode)
             finally:
@@ -5230,6 +5460,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         if not STRM115_SYNC_LOCK.acquire(blocking=False):
             self._send_json(409, {"ok": False, "error": "STRM 同步或维护正在执行，请稍后重试。"})
             return
+        _begin_strm115_operation("正在更新播放链接")
         try:
             result = self._strm115_service().rewrite_links()
         except Exception as err:
@@ -5250,6 +5481,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         try:
             if not STRM115_SYNC_LOCK.acquire(blocking=False):
                 raise RuntimeError("STRM 同步正在执行，暂不能清理文件。")
+            _begin_strm115_operation("正在清理文件" if confirm else "正在预览清理")
             try:
                 result = self._strm115_service().cleanup_orphans(confirm=confirm)
             finally:
@@ -5280,7 +5512,11 @@ class AppHandler(SimpleHTTPRequestHandler):
             pick_code = str(record.get("pickCode") or "").strip()
             if not pick_code:
                 raise RuntimeError("STRM 索引缺少 115 pick_code，请重新同步。")
-            location, cache_hit = self._strm115_service().resolve_playback_url(record, user_agent=self.headers.get("User-Agent", ""))
+            location, cache_hit = service.resolve_verified_playback_url(record, user_agent=self.headers.get("User-Agent", ""))
+        except PlaybackAccessError as err:
+            self._log_event(level="error", module="strm115", action="strm115_playback_read_failed", message="115 视频读取校验失败，未发送播放跳转。", detail={"fileId": file_id, "upstreamStatus": err.upstream_status, "error": str(err)})
+            self._send_json(502, {"ok": False, "error": str(err), "testStage": "read"})
+            return
         except RuntimeError as err:
             self._log_event(level="error", module="strm115", action="strm115_playback_failed", message="115 STRM 播放解析失败。", detail={"fileId": file_id, "error": str(err)[:240]})
             self._send_json(403, {"ok": False, "error": str(err)})
@@ -5749,7 +5985,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             method="GET",
         )
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with _urlopen_global(request, timeout=20) as response:
             return json.loads(response.read().decode("utf-8", errors="replace"))
 
     def _resolve_hdhive_identity(self, query: str, media_type: str = "", tmdb_id: str = "") -> dict[str, Any]:
@@ -6470,7 +6706,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         server_url = str(emby_config.get("serverUrl") or "").strip().rstrip("/").lower()
         raw = json.dumps(
             {
-                "version": 5,
+                "version": 6,
                 "server": server_url,
                 "period": options.get("period", "all"),
                 "category": options.get("category"),
@@ -7123,6 +7359,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 "IndexNumber",
                 "ParentIndexNumber",
                 "UserData",
+                "ProviderIds",
             ]
         )
 
@@ -7204,6 +7441,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "type": str(aggregate.get("type") or "other"),
                     "year": aggregate.get("year") or None,
                     "overview": str(aggregate.get("overview") or ""),
+                    "tmdbId": str(aggregate.get("tmdbId") or ""),
                     "imageTag": str(aggregate.get("imageTag") or ""),
                     "imageUrl": str(aggregate.get("imageUrl") or ""),
                     "imageSource": aggregate.get("imageSource", ""),
@@ -7214,6 +7452,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                     "totalDurationMinutes": 0,
                     "estimatedPlayCount": 0,
                     "lastPlayed": "",
+                    "_analysis": new_analysis(),
                 }
             current["playCount"] = int(current.get("playCount") or 0) + 1
             fallback_minutes = self._annual_runtime_minutes(detail.get("RunTimeTicks")) if detail else 0
@@ -7221,10 +7460,13 @@ class AppHandler(SimpleHTTPRequestHandler):
             if not int(event.get("durationMin") or 0) and fallback_minutes:
                 current["estimatedPlayCount"] += 1
             current["duration"] = int(current.get("duration") or 0) + max(0, minutes)
+            record_analysis(current["_analysis"], event, minutes, not int(event.get("durationMin") or 0) and bool(fallback_minutes))
             current["totalDurationMinutes"] = current["duration"]
             if self._annual_datetime_ts(str(event.get("playedAt") or "")) >= self._annual_datetime_ts(str(current.get("lastPlayed") or "")):
                 current["lastPlayed"] = str(event.get("playedAt") or "")
             rows[key] = current
+        for row in rows.values():
+            row["analysis"] = public_analysis(row.pop("_analysis"))
         return list(rows.values())
 
     def _annual_resolve_aggregate(
@@ -7281,6 +7523,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             "type": aggregate_type,
             "year": year,
             "overview": overview,
+            "tmdbId": str((aggregate_detail.get("ProviderIds") or {}).get("Tmdb") or ""),
             "imageTag": image_tag,
             "imageUrl": image_url,
             "imageSource": selected_image.get("source", ""),
@@ -7347,6 +7590,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         event_name: str,
         emby_config: dict[str, Any],
         bot_config: dict[str, Any],
+        watch_seconds: float | None = None,
     ) -> dict[str, str]:
         return PlaybackNotificationEventFactory(
             fetch_session_detail=self._fetch_emby_session_detail,
@@ -7365,6 +7609,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             emby_config=emby_config,
             bot_config=bot_config,
             session_id=self._extract_session_id(payload),
+            watch_seconds=watch_seconds,
         )
 
     def _resolve_playback_notification_image_assets(
@@ -7378,17 +7623,8 @@ class AppHandler(SimpleHTTPRequestHandler):
         safe_item_id = str(item_id or "").strip()
         safe_event_key = str(event_key or "").strip()
         normalized_candidates = [row for row in image_candidates if isinstance(row, dict) and str(row.get("itemId") or "").strip()]
-        preferred_sources = {"series_primary", "parent_primary"}
-        preferred_candidates = [row for row in normalized_candidates if str(row.get("source") or "").strip() in preferred_sources]
-        fallback_candidates = [
-            row
-            for row in normalized_candidates
-            if str(row.get("source") or "").strip() not in preferred_sources and str(row.get("source") or "").strip() != "item_primary"
-        ]
-        if preferred_candidates:
-            candidate_queue = preferred_candidates + fallback_candidates
-        else:
-            candidate_queue = normalized_candidates
+        # The shared helper already orders episode and movie posters correctly.
+        candidate_queue = normalized_candidates
         selected_candidate: dict[str, str] = {}
         poster_url = ""
         photo_payload: dict[str, Any] = {}
@@ -7404,7 +7640,7 @@ class AppHandler(SimpleHTTPRequestHandler):
             candidate_url = self._build_emby_primary_image_url_for_config(
                 emby_config=emby_config,
                 item_id=candidate_item_id,
-                image_tag="",
+                image_tag=candidate_tag,
             )
             if candidate_url and not poster_url:
                 poster_url = candidate_url
@@ -7418,7 +7654,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 photo_bytes = self._fetch_emby_primary_image_for_config(
                     emby_config=emby_config,
                     item_id=candidate_item_id,
-                    image_tag="",
+                    image_tag=candidate_tag,
                 )
                 if not photo_bytes:
                     continue
@@ -7451,6 +7687,11 @@ class AppHandler(SimpleHTTPRequestHandler):
                     },
                 )
 
+        if not photo_payload and default_poster_bytes():
+            photo_payload = {"photoBytes": default_poster_bytes(), "filename": "vistamirror-default.png", "contentType": "image/png"}
+            poster_url = ""
+            selected_candidate = {"itemId": "", "tag": "", "source": "default_poster"}
+            mode = "photo_bytes"
         return {
             "posterUrl": poster_url,
             "photoPayload": photo_payload,
@@ -7873,14 +8114,9 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
 
             event_key = f"playback.{action}"
-            if not any_route_enabled(notification_config, (event_key,)):
-                self._record_webhook_status(event_type=event_type, result="playback_event_disabled", detail=f"{action} 事件已关闭")
-                self._send_json(200, {"ok": True, "skipped": "playback_event_disabled"})
-                return
-
             session_id = self._extract_session_id(payload)
             item_id = self._extract_item_id(payload)
-            user_name = self._pick_first_value(payload, [("UserName",), ("userName",), ("Session", "UserName"), ("session", "userName")])
+            user_name = self._pick_first_value(payload, [("UserName",), ("userName",), ("User", "Name"), ("user", "name"), ("Session", "UserName"), ("session", "userName")])
             user_id = self._pick_first_value(
                 payload,
                 [("UserId",), ("userId",), ("User", "Id"), ("user", "id"), ("Session", "UserId"), ("session", "userId")],
@@ -7896,10 +8132,25 @@ class AppHandler(SimpleHTTPRequestHandler):
                 return
             media_name = maybe_extract_media_name(payload)
             dedupe_key = build_dedupe_key(username=user_name, item_id=item_id, media_name=media_name, action=action)
+            tracking_session_id = session_id or self._pick_first_value(payload, [("PlaySessionId",), ("PlaybackInfo", "PlaySessionId")])
+            if tracking_session_id:
+                dedupe_key += f":{tracking_session_id}"
+            # Observe every lifecycle transition before notification dedupe: a
+            # second real pause shortly after resume must still stop the clock.
+            watch_seconds = PLAYBACK_WATCH_TRACKER.record(
+                action=action, session_id=tracking_session_id, item_id=item_id,
+                user=user_id or user_name, payload=payload,
+            )
             dedupe_window = int(bot_config.get("eventDedupSeconds") or 10)
             if self._should_dedupe_webhook(dedupe_key, window_seconds=max(1, dedupe_window)):
                 self._record_webhook_status(event_type=event_type, result="duplicate_skipped", detail="重复事件已去重")
                 self._send_json(200, {"ok": True, "skipped": "duplicate_skipped"})
+                return
+
+            # Track paused time even when pause/resume notification routes are off.
+            if not any_route_enabled(notification_config, (event_key,)):
+                self._record_webhook_status(event_type=event_type, result="playback_event_disabled", detail=f"{action} 事件已关闭")
+                self._send_json(200, {"ok": True, "skipped": "playback_event_disabled"})
                 return
 
             ip_for_log = build_ip_display(
@@ -7927,6 +8178,7 @@ class AppHandler(SimpleHTTPRequestHandler):
                 event_name=event_name,
                 emby_config=emby_config,
                 bot_config=bot_config,
+                watch_seconds=watch_seconds,
             )
             caption = card.get("caption") or "播放状态通知"
             detail_url = str(card.get("detailUrl") or "").strip()
@@ -7937,9 +8189,16 @@ class AppHandler(SimpleHTTPRequestHandler):
                 event_key=event_key,
                 image_candidates=image_candidates,
             )
-            poster_url = str(image_asset.get("posterUrl") or str(card.get("posterUrl") or "")).strip()
+            poster_url = str(image_asset.get("posterUrl") or "").strip()
             photo_payload = image_asset.get("photoPayload") if isinstance(image_asset.get("photoPayload"), dict) else {}
             selected_candidate = image_asset.get("selectedCandidate") if isinstance(image_asset.get("selectedCandidate"), dict) else {}
+            notification_user = str((card.get("templatePayload") or {}).get("user_name") or user_name).strip()
+            if notification_user == "未知用户":
+                notification_user = ""
+            reply_markup = build_playback_buttons(
+                web_base=self._resolve_emby_web_base(emby_config), detail_url=detail_url,
+                history_url=f"{self._resolve_public_origin()}/?" + urllib.parse.urlencode({"view": "logs", "user": notification_user}),
+            )
             dispatcher = NotificationDispatchService(telegram_sender=TELEGRAM_SENDER)
             try:
                 dispatch_result = dispatcher.dispatch(
@@ -7950,9 +8209,10 @@ class AppHandler(SimpleHTTPRequestHandler):
                         "channelContext": {
                             "telegram": {
                                 **photo_payload,
+                                "defaultPhotoBytes": default_poster_bytes(),
+                                "preservePhoto": True,
                                 "photoUrl": poster_url,
-                                "buttonText": "🔗 跳转详情" if detail_url else "",
-                                "buttonUrl": detail_url,
+                                "replyMarkup": reply_markup,
                             }
                         },
                         "source": "webhook",
@@ -7998,8 +8258,10 @@ class AppHandler(SimpleHTTPRequestHandler):
             sent_result = next((row for row in dispatch_result.get("results", []) if isinstance(row, dict) and row.get("status") == "sent"), {})
             dispatch_mode = str(sent_result.get("mode") or "").strip()
             normalized_mode = "text_only"
-            if dispatch_mode == "photo_file":
+            if dispatch_mode in {"photo_file", "photo_default"}:
                 normalized_mode = "photo_bytes"
+                if dispatch_mode == "photo_default":
+                    selected_candidate = {"itemId": "", "tag": "", "source": "default_poster"}
             elif dispatch_mode == "photo_url":
                 normalized_mode = "photo_url"
             elif dispatch_mode in {"text", "text_fallback"}:
@@ -9237,6 +9499,7 @@ def main() -> None:
         store_path=_store_path(),
         event_log_path=PLAYBACK_EVENT_LOG_FILE,
         event_logger=_write_project_event,
+        infra_factory=_infra_service,
     )
     TELEGRAM_COMMAND_SERVICE.start()
     HDHIVE_CHECKIN_STOP.clear()

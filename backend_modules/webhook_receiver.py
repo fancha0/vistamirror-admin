@@ -32,7 +32,8 @@ def detect_playback_action(payload: dict[str, Any], event_name: str) -> str:
         if isinstance(value, str) and value.strip():
             values.append(value.strip())
     event = " ".join(values).lower()
-    if any(key in event for key in ("resume", "resumed", "恢复")):
+    # Emby calls resuming playback "unpause"; check it before "pause".
+    if any(key in event for key in ("resume", "resumed", "unpause", "取消暂停", "恢复")):
         return "resume"
     if any(key in event for key in ("pause", "paused", "playbackpause", "暂停")):
         return "pause"

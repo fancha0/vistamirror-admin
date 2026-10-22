@@ -1,0 +1,50 @@
+/* Shared refresh icon. A mask keeps the icon when loading text is replaced. */
+body button.vm-refresh-btn {
+  background: #fff !important;
+  border-color: #e7ecf3 !important;
+  color: #546b89 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  filter: none !important;
+  will-change: auto;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+body button.vm-refresh-btn:not([hidden]) {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+body button.vm-refresh-btn::before {
+  content: "";
+  display: block;
+  position: static;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  -webkit-mask: url("assets/icons/refresh.svg?v=20261007-1") center / contain no-repeat;
+  mask: url("assets/icons/refresh.svg?v=20261007-1") center / contain no-repeat;
+  pointer-events: none;
+}
+body button.vm-refresh-btn::after { content: none !important; }
+body button.vm-refresh-btn:hover:not(:disabled) {
+  background: #f5f8fd !important;
+  border-color: #d2dfef !important;
+  color: #326fcb !important;
+}
+body button.vm-refresh-btn:active:not(:disabled),
+body button.vm-refresh-btn[aria-pressed="true"] {
+  background: #eef5ff !important;
+  border-color: #cadcf5 !important;
+  color: #326fcb !important;
+}
+body button.vm-refresh-btn:focus-visible { outline: 2px solid #6998f5; outline-offset: 2px; }
+body button.vm-refresh-btn:disabled { opacity: .5; cursor: default; }
+body button.vm-refresh-btn.is-loading::before,
+body button.vm-refresh-btn[aria-busy="true"]::before { animation: vm-refresh-spin 1s linear infinite; }
+body button.vm-refresh-btn.is-done { color: #168260 !important; border-color: #d4eade !important; }
+@keyframes vm-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body button.vm-refresh-btn::before { animation: none !important; }
+}

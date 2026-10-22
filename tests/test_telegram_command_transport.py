@@ -9,6 +9,13 @@ from backend_modules.telegram_sender import TelegramSender
 
 
 class TelegramTransportTests(unittest.TestCase):
+    def test_poll_explicitly_subscribes_to_button_callbacks(self):
+        sender = TelegramSender()
+        with patch.object(sender, 'api_request', return_value={'result': []}) as request:
+            sender.get_updates(token='test', offset=42, timeout_seconds=20)
+        self.assertEqual(request.call_args.kwargs['payload']['allowed_updates'], ['message', 'callback_query'])
+        self.assertEqual(request.call_args.kwargs['payload']['offset'], 42)
+
     def service(self, root):
         path=Path(root)/'store.json'
         path.write_text(json.dumps({'botConfig':{'telegramToken':'test-token','enableCommands':True},'notificationConfig':{'channels':{'telegram':{'proxyUrl':'http://proxy.test:7890'}}}}))

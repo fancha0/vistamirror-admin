@@ -4,9 +4,9 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 function workspace() {
   const nodes=new Map();
-  const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',classList:{toggle(){}},removeAttribute(){},focus(){this.focused=true;}});return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{textContent:'',classList:{toggle(){},remove(){},add(){}},removeAttribute(){},focus(){this.focused=true;}});return nodes.get(id);};
   const saved={enabled:true,publicBaseUrl:'http://example.test:8099',sourceCid:'123',updatedAt:'2026-10-06',includeFileName:true};
-  const context={appState:{strm115Config:saved},normalizeStrm115Config:x=>({...x}),readStrm115ConfigFromInputs:()=>({...context.draft}),elements:{strm115PublicBaseUrl:{value:saved.publicBaseUrl},strm115SaveBtn:node('save')},document:{getElementById:node},URL,showToast:x=>context.toast=x,draft:{...saved,updatedAt:'',includeFileName:false}};
+  const context={appState:{strm115Config:saved},normalizeStrm115Config:x=>({...x}),readStrm115ConfigFromInputs:()=>({...context.draft}),elements:{strm115PublicBaseUrl:{value:saved.publicBaseUrl},strm115SaveBtn:node('save')},document:{getElementById:node},escapeHtml:x=>String(x).replace(/</g,'&lt;'),URL,showToast:x=>context.toast=x,draft:{...saved,updatedAt:'',includeFileName:false}};
   vm.createContext(context);
   const source=fs.readFileSync('runtime/script.js','utf8');
   vm.runInContext(source.slice(source.indexOf('let strm115Busy = false;'),source.indexOf('let strm115LogConsole = null;')),context);
@@ -65,4 +65,19 @@ test('first load stays masked until server data arrives; failure offers retry',a
   assert.equal(context.rendered,true);
   assert.equal(node('strm115-load-panel').hidden,true);
   assert.equal(node('view-strm-115')['aria-busy'],'false');
+});
+
+test('playback results distinguish read failure from resolution failure and advise next steps',()=>{
+  const {context}=workspace();
+  const passed=context.strm115PlaybackMarkup({resolveMs:2,readBytes:1024,rangeSupported:false,elapsedMs:6});
+  assert(passed.includes('链路检测通过'));assert(passed.includes('分段读取未确认'));assert(passed.includes('完整')===false);assert(passed.includes('Emby 验证拖动'));
+  const read=context.strm115PlaybackMarkup(null,{message:'<offline>',payload:{testStage:'read'}});
+  assert(read.includes('地址解析成功'));assert(read.includes('视频读取失败'));assert(read.includes('&lt;offline>'));
+  const resolve=context.strm115PlaybackMarkup(null,{message:'登录失效',payload:{testStage:'resolve'}});
+  assert(resolve.includes('地址解析失败'));assert(resolve.includes('115 登录状态'));
+});
+test('progress reports measured counts, remaining directories and elapsed time',()=>{
+  const {context}=workspace();
+  const text=context.strm115ProgressText({action:'strm115_scan',detail:{path:'/电影',scanned:8,videos:2,pages:3,remainingDirectories:4}},65000);
+  assert(text.includes('视频 2 个'));assert(text.includes('剩余 4 个目录'));assert(text.includes('65 秒'));assert(text.includes('等待当前目录返回'));assert(!text.includes('%'));
 });

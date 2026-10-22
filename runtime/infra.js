@@ -27,6 +27,9 @@
     autoRefreshTimer: 0,
     imageUpdates: {},
     updateChecking: false,
+    updateRequest: false,
+    updatePollTimer: 0,
+    imageUpdatesCheckedAt: "",
     opsTimer: 0,
     opsRequest: null,
     updateSequence: 0,
@@ -128,7 +131,7 @@
       </div>
       <div class="infra-empty-actions">
         <button class="infra-btn" type="button" data-infra-action="copy-socket-snippet">复制挂载片段</button>
-        <button class="infra-btn infra-btn-primary" type="button" data-infra-action="refresh-docker">重新检测</button>
+        <button class="infra-btn infra-btn-primary vm-refresh-btn" type="button" data-infra-action="refresh-docker">重新检测</button>
       </div>
     </div>`;
   }
@@ -180,12 +183,15 @@
     const elapsed = duration >= 60 ? `${Math.floor(duration / 60)} 分 ${duration % 60} 秒` : `${duration} 秒`;
     const step = status === "queued" ? "等待前面的任务完成" : item.progress?.step || labels[status] || "状态未知";
     const percent = Number(item.progress?.percent);
+    const transfer = item.pullSummary || item.progress?.details;
+    const transferText = transfer?.layers ? `镜像层 ${transfer.layers} 个 · 已知下载 ${(Number(transfer.downloadedBytes || 0) / 1048576).toFixed(1)} MiB · 平均 ${(Number(transfer.averageBytesPerSecond || 0) / 1048576).toFixed(2)} MiB/s · 峰值 ${(Number(transfer.peakBytesPerSecond || 0) / 1048576).toFixed(2)} MiB/s · 收到重试提示 ${Number(transfer.retryEvents || 0)} 次` : '';
     const timings = Object.entries(item.progress?.timings || {}).map(([phase, seconds]) => `<li><span>${esc(phase)}</span><b>${esc(Math.max(0, Math.round(Number(seconds) || 0)))} 秒</b></li>`).join("");
     return `<details class="infra-activity-record" data-activity-record="${esc(item.id)}" ${state.activityExpanded.has(String(item.id)) ? "open" : ""}>
       <summary><span class="infra-state-pill ${esc(status)}">${esc(labels[status] || "状态未知")}</span><span class="infra-activity-name"><strong>${esc(name)}</strong><small>${esc(["queued", "running"].includes(status) ? `${title} · ${step}` : title)}</small></span><span class="infra-activity-time"><time>${esc(formatTime(item.createdAt))}</time><small>${esc(elapsed)}</small></span><span class="infra-activity-chevron" aria-hidden="true">⌄</span></summary>
       ${["queued", "running"].includes(status) ? `<div class="infra-activity-progress"><span>${esc(step)}</span>${item.progress?.percent != null && Number.isFinite(percent) ? `<b>${Math.max(0, Math.min(100, percent))}%</b><progress max="100" value="${Math.max(0, Math.min(100, percent))}"></progress>` : `<progress aria-label="执行中"></progress>`}</div>` : ""}
       <div class="infra-activity-detail"><dl><div><dt>操作详情</dt><dd>${esc(item.description || title)}</dd></div><div><dt>服务器</dt><dd>${esc(hostById(item.hostId)?.name || item.hostId || "—")}</dd></div><div><dt>开始 / 完成</dt><dd>${esc(formatTime(item.startedAt))} / ${esc(formatTime(item.finishedAt))}</dd></div></dl>
       ${item.error ? `<p class="infra-activity-error">${esc(item.error)}</p>` : ""}${item.result?.warning ? `<p class="infra-activity-warning">${esc(item.result.warning)}</p>` : ""}
+      ${transferText ? `<p class="infra-activity-transfer">${esc(transferText)}</p>` : ""}
       ${timings ? `<ul class="infra-activity-timings">${timings}</ul>` : ""}
       <pre class="infra-activity-log">${esc(Array.isArray(item.logs) && item.logs.length ? item.logs.join("\n") : "此记录没有详细执行日志。")}</pre>
       ${status === "failed" && item.action === "container_update" ? `<button class="infra-btn" type="button" data-infra-action="retry-activity" data-operation-id="${esc(item.id)}">重新更新…</button>` : ""}</div></details>`;
@@ -252,6 +258,8 @@
     if (completedUpdate && activeView() === "infra-docker") {
       // Discard checks started before completion without blanking the update list.
       state.updateSequence++;
+      state.updateRequest = false;
+      clearTimeout(state.updatePollTimer);
       state.updateChecking = false;
       loadDockerInventory(true).catch(() => {});
     }
@@ -632,7 +640,7 @@
     });
     renderDockerFilters(rows.length, allRows.length);
     if (!allRows.length) return empty("当前服务器没有容器，或尚未读取 Docker 数据。");
-    if (!rows.length) return empty(state.dockerStateFilter === "hasupdate" ? (state.updateChecking ? "正在检测镜像更新…" : "当前筛选下没有发现可用更新，可点击「检查更新」重新检测。") : "没有符合当前条件的容器，试试其他关键词或状态。");
+    if (!rows.length) return empty(state.dockerStateFilter === "hasupdate" ? (state.updateChecking ? (state.imageUpdatesCheckedAt ? "上次检测暂无可用更新，正在后台重新检测…" : "首次检测镜像更新中，完成后将缓存结果…") : "当前筛选下没有发现可用更新，可点击「检查更新」重新检测。") : "没有符合当前条件的容器，试试其他关键词或状态。");
     const layout = (items) => `<div class="infra-app-collection ${state.dockerPresentation === "list" ? "is-list" : "is-grid"}">${items.map(containerMarkup).join("")}</div>`;
     if (!state.dockerGrouped) return layout(rows);
     const groups = new Map();
@@ -1021,7 +1029,7 @@
         </div>
         <select id="infra-log-level" class="infra-select" aria-label="筛选日志级别"><option value="all">全部级别</option><option value="error">错误</option><option value="warn">警告</option><option value="info">信息</option><option value="debug">调试</option></select>
         <div class="infra-log-tools">
-          <button class="infra-btn" type="button" data-log-action="refresh">刷新</button>
+          <button class="infra-btn vm-refresh-btn" type="button" data-log-action="refresh">刷新</button>
           <button class="infra-btn" type="button" data-log-action="follow" aria-pressed="false">跟随：关</button>
           <button class="infra-btn ${state.logStream.wrap ? "active" : ""}" type="button" data-log-action="wrap" aria-pressed="${state.logStream.wrap}">自动换行</button>
           <button class="infra-btn" type="button" data-log-action="fullscreen" aria-pressed="false">全屏</button>
@@ -1194,23 +1202,39 @@
   // ---- 镜像更新检测 ----
 
   async function checkImageUpdates(force = false, quiet = false) {
-    if (state.updateChecking || !state.activeHostId) return;
+    if (state.updateRequest || !state.activeHostId) return;
+    clearTimeout(state.updatePollTimer);
     const hostId = state.activeHostId;
     const sequence = ++state.updateSequence;
-    state.updateChecking = true;
-    renderUpdateToolbar();
+    state.updateRequest = true;
     try {
-      const payload = await request(`/api/infra/docker/check-updates?hostId=${encodeURIComponent(hostId)}${force ? "&force=1" : ""}`);
+      const payload = await request(`/api/infra/docker/check-updates?hostId=${encodeURIComponent(hostId)}&background=1${force ? "&force=1" : ""}`);
       if (hostId !== state.activeHostId || sequence !== state.updateSequence) return;
-      state.imageUpdates = payload.updates?.updates || {};
-      const counts = { update: 0, current: 0, unknown: 0, unsupported: 0 };
-      Object.values(state.imageUpdates).forEach(item => { counts[item.status in counts ? item.status : "unknown"]++; });
-      if (!quiet) toast(`检测完成：${counts.update} 个有更新，${counts.current} 个最新，${counts.unknown} 个未能确认，${counts.unsupported} 个暂不支持检测。`);
-      renderDocker();
+      const snapshot = payload.updates || {};
+      if (snapshot.checkedAt) {
+        const containers = new Map((state.inventory?.containers || []).map(row => [containerName(row), row]));
+        state.imageUpdates = Object.fromEntries(Object.entries(snapshot.updates || {}).filter(([name, info]) => {
+          const row = containers.get(name);
+          return row && (!info.image || info.image === row.Image)
+            && (!info.containerId || !row.ID || info.containerId === row.ID)
+            && (!info.imageId || !row.ImageID || info.imageId === row.ImageID);
+        }));
+        state.imageUpdatesCheckedAt = snapshot.checkedAt;
+      }
+      state.updateChecking = !!snapshot.refreshing;
+      if (!quiet) toast(snapshot.refreshing ? "已显示上次检测结果，正在后台检查更新。" : "已读取缓存的检测结果。");
+      if (snapshot.refreshing) {
+        state.updatePollTimer = setTimeout(() => {
+          if (hostId === state.activeHostId && activeView() === "infra-docker") return checkImageUpdates(false, true);
+        }, 2000);
+      } else if (snapshot.error && !quiet) toast(snapshot.error, true);
     } catch (error) {
-      if (!quiet && sequence === state.updateSequence) toast(error.message, true);
+      if (sequence === state.updateSequence) {
+        state.updateChecking = false;
+        if (!quiet) toast(error.message, true);
+      }
     } finally {
-      if (sequence === state.updateSequence) { state.updateChecking = false; renderDocker(); }
+      if (sequence === state.updateSequence) { state.updateRequest = false; renderDocker(); }
     }
   }
 
@@ -1228,7 +1252,8 @@
     const checkBtn = $('[data-infra-action="check-updates"]');
     if (checkBtn) {
       checkBtn.disabled = state.updateChecking;
-      checkBtn.textContent = state.updateChecking ? "检测中…" : "检查更新";
+      checkBtn.textContent = state.updateChecking ? (state.imageUpdatesCheckedAt ? "后台检测中…" : "检测中…") : "检查更新";
+      checkBtn.title = state.imageUpdatesCheckedAt ? `上次检测：${state.imageUpdatesCheckedAt}；点击可重新检测` : "检查镜像更新并缓存结果";
     }
     const updateAllBtn = $('[data-infra-action="update-all"]');
     if (updateAllBtn) {
@@ -1298,7 +1323,7 @@
       };
       const now = Date.now();
       const elapsed = (from, to = now) => Math.max(0, (to - Date.parse(from)) / 1000) || 0;
-      const detail = op.progress?.details || {};
+      const detail = op.pullSummary || op.progress?.details || {};
       const lines = [`总耗时 ${seconds(elapsed(op.createdAt, op.finishedAt ? Date.parse(op.finishedAt) : now))}`];
       lines.push(`排队 ${seconds(op.queueSeconds ?? (queued ? elapsed(op.createdAt) : elapsed(op.createdAt, Date.parse(op.startedAt))))}`);
       if (running && op.progress?.phaseStartedAt) lines.push(`当前阶段 ${seconds(elapsed(op.progress.phaseStartedAt))}`);
@@ -1533,9 +1558,12 @@
     if (event.target.matches("#infra-docker-host-select")) {
       state.activeHostId = event.target.value;
       state.updateSequence++;
+      state.updateRequest = false;
+      clearTimeout(state.updatePollTimer);
       state.updateChecking = false;
       state.inventory = null;
       state.imageUpdates = {};
+      state.imageUpdatesCheckedAt = "";
       loadDockerInventory(true);
     }
     if (event.target.matches("#infra-docker-state-filter")) {

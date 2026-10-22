@@ -110,4 +110,34 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(details['downloadedBytes'],200)
         self.assertEqual(details['extractedBytes'],500)
 
+    def test_confirmation_rejects_container_replacement_before_enqueue(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = InfraService(data_dir=Path(directory))
+            client = Mock()
+            service._local_docker = lambda: client
+            client.inspect_container.return_value = {'Id': 'new', 'Name': '/web', 'Config': {'Image': 'nginx:latest'}}
+            service.operations.submit = Mock()
+            try:
+                with self.assertRaises(InfraError) as failure:
+                    service.submit_container_update('local-docker', 'web', 'nginx:latest', expected_container_id='old')
+                self.assertEqual(failure.exception.code, 'container_changed')
+                service.operations.submit.assert_not_called()
+            finally:
+                service.operations._prepare_executor.shutdown(wait=True)
+                service.operations._executor.shutdown(wait=True)
+
+
+    def test_pull_metrics_remain_available_after_completion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manager=InfraOperationManager(Path(directory)/'operations.json')
+            try:
+                def run(report):
+                    report('下载镜像', None, log=False, details={'downloadedBytes':123,'layers':2})
+                    return {'exitCode':0}
+                op=manager.submit(host_id='local-docker',action='image_pull',target='test/image',description='test',callback=run,with_progress=True)
+                self.wait(lambda:manager.list()[0]['status']=='success')
+                self.assertEqual(manager.list()[0]['pullSummary']['downloadedBytes'],123)
+            finally:
+                manager._executor.shutdown(wait=True);manager._prepare_executor.shutdown(wait=True)
+
 if __name__=='__main__':unittest.main()

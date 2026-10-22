@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
-from backend_modules.infra_service import LocalDockerClient
+from backend_modules.infra_service import LocalDockerClient, InfraError
 
 
 class PullReferenceTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class PullReferenceTests(unittest.TestCase):
             with self.subTest(image=supplied):
                 connection = Mock()
                 connection.getresponse.return_value.status = 200
-                connection.getresponse.return_value.read1.return_value = b''
+                connection.getresponse.return_value.read1.side_effect = [b'{"status":"Status: Image is up to date"}\n', b'']
                 with patch('backend_modules.infra_service.os.path.exists', return_value=True), patch(
                     'backend_modules.infra_service._UnixSocketHTTPConnection', return_value=connection
                 ):
@@ -26,6 +26,15 @@ class PullReferenceTests(unittest.TestCase):
                 method, path = connection.request.call_args.args
                 self.assertEqual(method, 'POST')
                 self.assertEqual(parse_qs(urlsplit(path).query)['fromImage'], [expected])
+
+    def test_eof_without_completion_marker_is_not_success(self):
+        connection=Mock()
+        connection.getresponse.return_value.status=200
+        connection.getresponse.return_value.read1.side_effect=[b'{"id":"a","status":"Downloading","progressDetail":{"current":1}}\n', b'']
+        with patch('backend_modules.infra_service.os.path.exists',return_value=True),patch('backend_modules.infra_service._UnixSocketHTTPConnection',return_value=connection):
+            with self.assertRaises(InfraError) as error:LocalDockerClient('/test.sock').pull_image_stream('test/image')
+        self.assertEqual(error.exception.code,'image_pull_incomplete')
+        connection.close.assert_called_once()
 
 
 if __name__ == '__main__':

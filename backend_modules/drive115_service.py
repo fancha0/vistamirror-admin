@@ -429,7 +429,7 @@ class Drive115Service:
             items.append({"id": item_id, "name": name, "isDir": is_dir, "pickCode": str(row.get("pc") or row.get("pick_code") or row.get("pickCode") or "").strip(), "sha1": str(row.get("sha") or row.get("sha1") or "").strip(), "size": size})
         return {"items": items, "nextOffset": page_offset + len(raw_rows), "hasMore": len(raw_rows) >= page_limit}
 
-    def resolve_download_url(self, pick_code: str, *, user_agent: str = "") -> str:
+    def resolve_download_url(self, pick_code: str, *, user_agent: str = "", timeout: float | None = None) -> str:
         """Resolve via the encrypted client API; never fetch video bytes here."""
         code = str(pick_code or "").strip()
         if not code:
@@ -451,7 +451,8 @@ class Drive115Service:
             def redirect_request(self, *args, **kwargs):
                 return None
         try:
-            with urllib.request.build_opener(NoRedirect()).open(request, timeout=self.timeout) as response:
+            request_timeout = self.timeout if timeout is None else max(.1, min(self.timeout, timeout))
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=request_timeout) as response:
                 result = json.loads(response.read(1024 * 1024).decode("utf-8"))
         except urllib.error.HTTPError as err:
             raise RuntimeError(f"115 客户端下载接口返回 HTTP {err.code}，请检查授权或稍后重试。") from err

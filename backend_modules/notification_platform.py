@@ -11,6 +11,8 @@ from typing import Any
 
 from .notification_config import default_library_templates, normalize_bot_config
 from .telegram_sender import TelegramSender
+from .playback_notification_card import build_playback_card_fields, playback_card_template, sanitize_notification_markup
+from .message_formatter import format_playback_title_line, playback_state_meta
 
 CHANNEL_KEYS = ("telegram", "wecom")
 REAL_EVENT_KEYS = (
@@ -24,7 +26,7 @@ REAL_EVENT_KEYS = (
 DEFAULT_EVENT_DISPLAY = {
     "playback.start": {"label": "开始播放", "description": "用户开始播放媒体时发送通知。"},
     "playback.pause": {"label": "暂停播放", "description": "用户暂停播放时发送通知。"},
-    "playback.resume": {"label": "恢复播放", "description": "用户恢复播放时发送通知。"},
+    "playback.resume": {"label": "继续播放", "description": "用户继续播放时发送通知。"},
     "playback.stop": {"label": "停止播放", "description": "用户停止播放时发送通知。"},
     "library.single": {"label": "入库通知", "description": "单个电影或单集入库时发送通知。"},
     "library.grouped": {"label": "剧集聚合入库", "description": "同一剧集短时间多集入库时合并发送。"},
@@ -40,7 +42,7 @@ TEMPLATE_VAR_PATTERN = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
 TELEGRAM_CHAT_ID_PATTERN = re.compile(r"^-?\d+$")
 
 
-def _default_playback_template() -> str:
+def _previous_playback_template() -> str:
     return (
         "{{title_line}}\n\n"
         "{{user_line}}\n"
@@ -62,6 +64,7 @@ def _default_playback_template() -> str:
 
 def _legacy_playback_templates() -> tuple[str, ...]:
     return (
+        _previous_playback_template(),
         "{{headline}}\n\n{{meta_line}}\n{{progress_line}}\n{{ip_line}}\n{{device_line}}\n🕒 时间：{{occurred_at}}\n{{overview_block}}",
         "{{title_line}}\n\n{{rating_line}}\n{{content_type_line}}\n{{progress_line}}\n{{ip_line}}\n{{device_line}}\n{{time_line}}\n\n{{overview_line}}",
     )
@@ -78,12 +81,8 @@ def _maybe_upgrade_playback_template(key: str, value: str, default_value: str) -
 
 def default_notification_event_templates() -> dict[str, dict[str, str]]:
     library_templates = default_library_templates()
-    playback_template = _default_playback_template()
     telegram = {
-        "playback.start": playback_template,
-        "playback.pause": playback_template,
-        "playback.resume": playback_template,
-        "playback.stop": playback_template,
+        **{f"playback.{action}": playback_card_template(action) for action in ("start", "pause", "resume", "stop")},
         "library.single": str(library_templates.get("single") or ""),
         "library.grouped": str(library_templates.get("grouped") or ""),
     }
@@ -555,17 +554,19 @@ def render_notification_template(template: str, payload: dict[str, Any], *, coll
 def notification_capabilities() -> dict[str, Any]:
     defaults = default_notification_event_templates()
     playback_variables = [
-        {"key": "title_line", "label": "顶部标题", "description": "通知最上面的大标题，会按播放状态显示绿点、黄点、红点，并带上电影名或“剧名 - S1, Ep134 - 单集名”这种标题。"},
-        {"key": "user_line", "label": "播放用户", "description": "这一行会直接显示是谁在播放，例如“🍿 播放用户：Admin”。"},
+        {"key": "title_line", "label": "状态与影视标题", "description": "分行显示播放状态、片名和中文季集信息；电影附带年份。"},
+        {"key": "user_line", "label": "播放用户", "description": "开始播放显示“👤 播放用户：Alice”，后续事件仅显示用户名；未知用户时隐藏。"},
+        {"key": "playback_summary_line", "label": "播放方式与规格", "description": "合并中文播放方式、清晰度和编码，例如“▶️ 直接播放 · 2160p · H.265 · AAC”。"},
+        {"key": "watch_duration_line", "label": "本次观看时长", "description": "仅停止播放显示完整会话扣除暂停后的观看时长；无法准确关联时隐藏，不使用影片进度代替。"},
         {"key": "playback_method_line", "label": "播放策略", "description": "这一行会显示直接播放、直接串流或转码播放；如果拿不到策略，会自动留空。"},
         {"key": "media_spec_line", "label": "媒体规格", "description": "这一行会显示分辨率、视频编码、音频编码，例如“2160p | H.265 | AAC”。"},
-        {"key": "rating_line", "label": "评分这一行", "description": "会显示“▸ 评分：🌟 6.1 / 10”这种格式，没有评分时会自动显示“暂无”。"},
+        {"key": "rating_line", "label": "影视评分", "description": "电影显示影片评分，剧集使用整部剧的评分；评分缺失时隐藏。"},
         {"key": "content_type_line", "label": "类型这一行", "description": "兼容变量，仍可单独显示电影、剧集等类型。"},
-        {"key": "progress_line", "label": "播放进度", "description": "会显示当前进度、总时长和百分比，并跟随状态显示绿点、黄点、红点。"},
-        {"key": "ip_line", "label": "网络这一行", "description": "会显示公网 IP 和归属地，例如“▸ 网络：📍 36.248.233.223 福建 厦门”；关闭 IP 显示后会自动隐藏。"},
-        {"key": "device_line", "label": "设备这一行", "description": "会同时显示播放器客户端和终端设备，例如“▸ 设备：📺 SenPlayer iPhone11”。"},
-        {"key": "time_line", "label": "时间这一行", "description": "会显示“▸ 时间：⏰ 2026-07-06 19:24:13”这种格式。"},
-        {"key": "overview_line", "label": "简介这一段", "description": "会显示“📖 剧情简介：...”这一段；剧集会优先显示当前这一集的简介，关闭简介显示后会自动隐藏。"},
+        {"key": "progress_line", "label": "播放进度", "description": "显示当前进度和总时长；后续事件附百分比，停止播放标为停止位置，进度缺失时隐藏。"},
+        {"key": "ip_line", "label": "网络位置", "description": "显示位置与 IP，遵循 IP 与归属地显示开关，缺失时隐藏。"},
+        {"key": "device_line", "label": "播放器与设备", "description": "例如“📺 播放设备：SenPlayer · iPhone11”，后续事件使用精简格式。"},
+        {"key": "time_line", "label": "发生时间", "description": "显示服务器本地时间，例如“🕒 10月12日 21:15”。"},
+        {"key": "overview_line", "label": "影视简介", "description": "本集简介优先，缺失时回退剧集简介并标明来源，电影显示剧情简介；最长 120 字，缺失或关闭时隐藏。"},
         {"key": "headline", "label": "兼容旧标题", "description": "旧模板兼容变量，作用等同于整条标题。"},
         {"key": "meta_line", "label": "兼容旧评分类型", "description": "旧模板兼容变量，会把评分和类型合并成一行。"},
         {"key": "occurred_at", "label": "纯时间值", "description": "只代表时间本身，不带“时间：”前缀。"},
@@ -602,102 +603,6 @@ def notification_capabilities() -> dict[str, Any]:
         {"key": "overview", "label": "内容简介", "description": "较长的正文简介。"},
     ]
     sample_payloads = {
-        "playback.start": {
-            "default": {
-                "title_line": "🟢 【正在播放】云深不知梦 - S1, Ep1 - 特别篇：逐冥之役",
-                "user_line": "🍿 播放用户：Alice",
-                "playback_method_line": "📽️ 播放策略：直接播放 (Direct Play)",
-                "media_spec_line": "🎟️ 媒体规格：2160p | H.265 | AAC",
-                "rating_line": "▸ 评分：🌟 7.0 / 10",
-                "content_type_line": "🎬类型：剧集",
-                "headline": "🟢 【正在播放】云深不知梦 - S1, Ep1 - 特别篇：逐冥之役",
-                "meta_line": "⭐ 评分：7.0/10 ｜ 📚 类型：剧集",
-                "progress_line": "▸ 进度：🟢 00:03:24 / 00:24:00 (14%)",
-                "ip_line": "▸ 网络：📍 203.0.113.8 上海",
-                "device_line": "▸ 设备：📺 SenPlayer iPhone11",
-                "occurred_at": "2026-07-03 21:15:08",
-                "time_line": "▸ 时间：⏰ 2026-07-03 21:15:08",
-                "overview_block": "📖 剧情简介：辉华族少女逐冥在逃亡途中再次卷入族地旧案，这一集揭开了她与逐冥之役的真正关联。",
-                "overview_line": "📖 剧情简介：辉华族少女逐冥在逃亡途中再次卷入族地旧案，这一集揭开了她与逐冥之役的真正关联。",
-                "user_name": "Alice",
-                "title": "特别篇：逐冥之役",
-                "action_text": "开始播放",
-                "series_name": "云深不知梦",
-                "episode_tag": "S01E01",
-            }
-        },
-        "playback.pause": {
-            "default": {
-                "title_line": "🟡 【暂停播放】新电影 (2026)",
-                "user_line": "🍿 播放用户：Alice",
-                "playback_method_line": "📽️ 播放策略：直接播放 (Direct Play)",
-                "media_spec_line": "🎟️ 媒体规格：1080p | H.264 | AAC",
-                "rating_line": "▸ 评分：🌟 8.5 / 10",
-                "content_type_line": "🎬类型：电影",
-                "headline": "🟡 【暂停播放】新电影 (2026)",
-                "meta_line": "⭐ 评分：8.5/10 ｜ 📚 类型：电影",
-                "progress_line": "▸ 进度：🟡 00:54:10 / 02:03:00 (44%)",
-                "ip_line": "▸ 网络：📍 203.0.113.8 上海",
-                "device_line": "▸ 设备：📺 SenPlayer iPhone11",
-                "occurred_at": "2026-07-03 21:15:08",
-                "time_line": "▸ 时间：⏰ 2026-07-03 21:15:08",
-                "overview_block": "📖 剧情简介：电影简介",
-                "overview_line": "📖 剧情简介：电影简介",
-                "user_name": "Alice",
-                "title": "新电影",
-                "action_text": "暂停播放",
-                "series_name": "",
-                "episode_tag": "",
-            }
-        },
-        "playback.resume": {
-            "default": {
-                "title_line": "🟢 【恢复播放】新电影 (2026)",
-                "user_line": "🍿 播放用户：Alice",
-                "playback_method_line": "📽️ 播放策略：直接播放 (Direct Play)",
-                "media_spec_line": "🎟️ 媒体规格：1080p | H.264 | AAC",
-                "rating_line": "▸ 评分：🌟 8.5 / 10",
-                "content_type_line": "🎬类型：电影",
-                "headline": "🟢 【恢复播放】新电影 (2026)",
-                "meta_line": "⭐ 评分：8.5/10 ｜ 📚 类型：电影",
-                "progress_line": "▸ 进度：🟢 00:54:10 / 02:03:00 (44%)",
-                "ip_line": "▸ 网络：📍 203.0.113.8 上海",
-                "device_line": "▸ 设备：📺 SenPlayer iPhone11",
-                "occurred_at": "2026-07-03 21:16:28",
-                "time_line": "▸ 时间：⏰ 2026-07-03 21:16:28",
-                "overview_block": "📖 剧情简介：电影简介",
-                "overview_line": "📖 剧情简介：电影简介",
-                "user_name": "Alice",
-                "title": "新电影",
-                "action_text": "恢复播放",
-                "series_name": "",
-                "episode_tag": "",
-            }
-        },
-        "playback.stop": {
-            "default": {
-                "title_line": "🔴 【播放停止】新电影 (2026)",
-                "user_line": "🍿 播放用户：Alice",
-                "playback_method_line": "📽️ 播放策略：直接播放 (Direct Play)",
-                "media_spec_line": "🎟️ 媒体规格：1080p | H.264 | AAC",
-                "rating_line": "▸ 评分：🌟 8.5 / 10",
-                "content_type_line": "🎬类型：电影",
-                "headline": "🔴 【播放停止】新电影 (2026)",
-                "meta_line": "⭐ 评分：8.5/10 ｜ 📚 类型：电影",
-                "progress_line": "▸ 进度：🔴 02:03:00 / 02:03:00 (100%)",
-                "ip_line": "▸ 网络：📍 203.0.113.8 上海",
-                "device_line": "▸ 设备：📺 SenPlayer iPhone11",
-                "occurred_at": "2026-07-03 23:00:08",
-                "time_line": "▸ 时间：⏰ 2026-07-03 23:00:08",
-                "overview_block": "📖 剧情简介：电影简介",
-                "overview_line": "📖 剧情简介：电影简介",
-                "user_name": "Alice",
-                "title": "新电影",
-                "action_text": "停止播放",
-                "series_name": "",
-                "episode_tag": "",
-            }
-        },
         "library.single": {
             "singleMovie": {
                 "entry_label": "电影入库",
@@ -778,6 +683,37 @@ def notification_capabilities() -> dict[str, Any]:
             }
         },
     }
+    # Both preview variants use the same fields and layout as real webhooks.
+    for action, position in (("start", 0), ("pause", 204), ("resume", 204), ("stop", 1116)):
+        event_key = f"playback.{action}"
+        sample_payloads[event_key] = {}
+        for sample_key, episode in (("default", True), ("movie", False)):
+            runtime = 1440 if episode else 10380
+            pos = position if episode else (4580 if action == "stop" else 3250 if action != "start" else 0)
+            item = {"ProductionYear": 2023, "ParentIndexNumber": 1, "IndexNumber": 29}
+            synopsis = "这里展示第 29 集「苹果有毒」的本集剧情简介（示例文案）。" if episode else "这里展示电影的实际剧情简介，内容过长时保留摘要（示例文案）。"
+            occurred_at = "2026-10-12 " + ({"start": "21:15:00", "pause": "21:18:00", "resume": "21:20:00", "stop": "21:35:00"} if episode else {"start": "19:00:00", "pause": "19:54:00", "resume": "20:02:00", "stop": "20:24:00"})[action]
+            fields = build_playback_card_fields(
+                action=action, payload={}, item_detail=item, content_type="剧集" if episode else "电影",
+                series_name="光阴之外" if episode else "", item_name="苹果有毒" if episode else "流浪地球2",
+                user_name="Alice", client_name="SenPlayer", device_name="iPhone11",
+                strategy="直接播放 (Direct Play)", media_spec="2160p | H.265 | AAC",
+                rating=7.0 if episode else 8.3, position_sec=pos, runtime_sec=runtime, position_known=True,
+                format_hms=lambda value: f"{value // 3600:02d}:{value % 3600 // 60:02d}:{value % 60:02d}" if value >= 3600 else f"{value // 60:02d}:{value % 60:02d}",
+                overview=synopsis, overview_is_series=False, ip_display="203.0.113.8 上海",
+                occurred_at=occurred_at, show_overview=True, watch_seconds=pos if action == "stop" else None,
+            )
+            sample_payloads[event_key][sample_key] = {**fields,
+                "headline": format_playback_title_line(action=action, payload={}, item_detail=item,
+                    content_type="剧集" if episode else "电影", series_name="光阴之外" if episode else "", item_name="苹果有毒" if episode else "流浪地球2"),
+                "meta_line": f"⭐ 评分：{7.0 if episode else 8.3:.1f}/10 ｜ 📚 类型：{'剧集' if episode else '电影'}",
+                "content_type_line": "🎬类型：" + ("剧集" if episode else "电影"),
+                "playback_method_line": "📽️ 播放策略：直接播放 (Direct Play)",
+                "media_spec_line": "🎟️ 媒体规格：2160p | H.265 | AAC",
+                "occurred_at": occurred_at, "overview_block": f"📖 剧情简介：{synopsis}",
+                "user_name": "Alice", "title": "苹果有毒" if episode else "流浪地球2",
+                "series_name": "光阴之外" if episode else "", "episode_tag": "S01E29" if episode else "",
+                "action_text": playback_state_meta(action)["action_text"]}
     event_meta = {
         "playback.start": (DEFAULT_EVENT_DISPLAY["playback.start"]["label"], DEFAULT_EVENT_DISPLAY["playback.start"]["description"], "playback", playback_variables),
         "playback.pause": (DEFAULT_EVENT_DISPLAY["playback.pause"]["label"], DEFAULT_EVENT_DISPLAY["playback.pause"]["description"], "playback", playback_variables),
@@ -1047,6 +983,12 @@ class NotificationDispatchService:
         proxy_url = str(config.get("proxyUrl") or "").strip()
         photo_bytes = context.get("photoBytes") if isinstance(context.get("photoBytes"), (bytes, bytearray)) else b""
         photo_url = str(context.get("photoUrl") or "").strip()
+        default_bytes = context.get("defaultPhotoBytes") or b""
+        default_bytes = bytes(default_bytes) if isinstance(default_bytes, (bytes, bytearray)) else b""
+        long_photo_text = len(text.encode("utf-16-le")) // 2 > 1024 and bool(context.get("preservePhoto"))
+        if len(text.encode("utf-16-le")) // 2 > 1024 and not long_photo_text:
+            photo_bytes, photo_url, default_bytes = b"", "", b""
+        photo_caption = "" if long_photo_text else text
         filename = str(context.get("filename") or "poster.jpg").strip() or "poster.jpg"
         content_type = str(context.get("contentType") or "image/jpeg").strip() or "image/jpeg"
         reply_markup = context.get("replyMarkup") if isinstance(context.get("replyMarkup"), dict) else None
@@ -1056,46 +998,77 @@ class NotificationDispatchService:
             reply_markup = {
                 "inline_keyboard": [[{"text": button_text, "url": button_url}]],
             }
+        reply_markup = sanitize_notification_markup(reply_markup)
+
+        def send_with_safe_buttons(send, **kwargs):
+            kwargs["reply_markup"] = reply_markup
+            try:
+                return send(**kwargs)
+            except RuntimeError as err:
+                lowered = str(err).lower()
+                invalid_button = "button_url_invalid" in lowered or ("inline keyboard" in lowered and "url" in lowered)
+                if reply_markup and invalid_button:
+                    # A bad optional button must not discard the notification.
+                    kwargs["reply_markup"] = None
+                    return send(**kwargs)
+                raise
+        def photo_sent(mode):
+            if long_photo_text:
+                send_with_safe_buttons(self.telegram_sender.send_text,
+                    token=token, chat_id=chat_id, text=text, proxy_url=proxy_url)
+            return {"status": "sent", "mode": mode}
         if photo_bytes:
             try:
-                self.telegram_sender.send_photo_file(
+                send_with_safe_buttons(self.telegram_sender.send_photo_file,
                     token=token,
                     chat_id=chat_id,
                     photo_bytes=bytes(photo_bytes),
-                    caption=text,
+                    caption=photo_caption,
                     filename=filename,
                     content_type=content_type,
                     reply_markup=reply_markup,
                     proxy_url=proxy_url,
                 )
-                return {"status": "sent", "mode": "photo_file"}
             except RuntimeError:
-                self.telegram_sender.send_text(
-                    token=token,
-                    chat_id=chat_id,
-                    text=text,
-                    reply_markup=reply_markup,
-                    proxy_url=proxy_url,
-                )
-                return {"status": "sent", "mode": "text_fallback"}
+                # Keep the same selected poster when switching transport.
+                if not photo_url and not default_bytes:
+                    send_with_safe_buttons(self.telegram_sender.send_text,
+                        token=token, chat_id=chat_id, text=text,
+                        reply_markup=reply_markup, proxy_url=proxy_url,
+                    )
+                    return {"status": "sent", "mode": "text_fallback"}
+            else:
+                return photo_sent("photo_file")
         if photo_url:
             try:
-                self.telegram_sender.send_photo(
+                send_with_safe_buttons(self.telegram_sender.send_photo,
                     token=token,
                     chat_id=chat_id,
                     photo_url=photo_url,
-                    caption=text,
-                    button_text=button_text,
-                    button_url=button_url,
+                    caption=photo_caption,
+                    button_text="",
+                    button_url="",
+                    reply_markup=reply_markup,
                     proxy_url=proxy_url,
                 )
-                return {"status": "sent", "mode": "photo_url"}
             except RuntimeError as err:
                 lowered = str(err).lower()
                 should_fallback = any(key in lowered for key in ("wrong type", "http url", "wrong file identifier", "bad request"))
                 if not should_fallback:
                     raise
-        self.telegram_sender.send_text(
+            else:
+                return photo_sent("photo_url")
+        if default_bytes and bytes(photo_bytes) != default_bytes:
+            try:
+                send_with_safe_buttons(self.telegram_sender.send_photo_file,
+                    token=token, chat_id=chat_id, photo_bytes=default_bytes,
+                    caption=photo_caption, filename="vistamirror-default.png",
+                    content_type="image/png", proxy_url=proxy_url)
+            except RuntimeError:
+                pass  # Last resort: preserve the text if Telegram cannot accept images.
+            else:
+                return photo_sent("photo_default")
+        send_with_safe_buttons(self.telegram_sender.send_text,
             token=token,
             chat_id=chat_id,
             text=text,

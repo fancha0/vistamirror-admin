@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import html
 import time
 from typing import TYPE_CHECKING, Any
 
@@ -23,10 +24,6 @@ class TelegramMessageRenderer:
         normalized_title = str(title or "").strip()
         if normalized_title and text.startswith(normalized_title):
             text = text[len(normalized_title):].lstrip()
-        if text.startswith("```") and text.endswith("```"):
-            lines = text.splitlines()
-            if len(lines) >= 3:
-                text = "\n".join(lines[1:-1]).strip()
         lines = text.splitlines()
         if lines and lines[0].strip().lower() == "text":
             text = "\n".join(lines[1:]).strip()
@@ -34,11 +31,47 @@ class TelegramMessageRenderer:
         text = re.sub(r"^\s*AI\s*媒体问答\s*\n*", "", text, flags=re.IGNORECASE).strip()
         return text or "暂时没有可返回的内容。"
 
+    @staticmethod
+    def format_ai_text(text: str) -> tuple[str, str]:
+        """Convert a small Markdown subset; never trust model-generated HTML."""
+        pattern = re.compile(r"```[^\n`]*\n[\s\S]*?```|`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\[[^\]\n]+\]\([^\s)]+\)|^#{1,6}[^\S\n]+[^\n]+", re.MULTILINE)
+        rich, plain = [], []
+        cursor = 0
+        for match in pattern.finditer(text):
+            preceding = text[cursor:match.start()]
+            rich.append(html.escape(preceding)); plain.append(preceding)
+            token = match.group()
+            if token.startswith("```"):
+                value = token.split("\n", 1)[1][:-3].rstrip("\n")
+                rich.append("<pre>" + html.escape(value) + "</pre>"); plain.append(value)
+            elif token.startswith("`"):
+                value = token[1:-1]
+                rich.append("<code>" + html.escape(value) + "</code>"); plain.append(value)
+            elif token.startswith(("**", "__")):
+                value = token[2:-2]
+                rich.append("<b>" + html.escape(value) + "</b>"); plain.append(value)
+            elif token.startswith("#"):
+                value = re.sub(r"^#{1,6}\s+", "", token)
+                rich.append("<b>" + html.escape(value) + "</b>"); plain.append(value)
+            else:
+                label, url = token[1:-1].split("](", 1)
+                safe = url.lower().startswith(("https://", "http://"))
+                rich.append('<a href="' + html.escape(url, quote=True) + '">' + html.escape(label) + '</a>' if safe else html.escape(label))
+                plain.append(label + "（" + url + "）" if safe else label)
+            cursor = match.end()
+        rich.append(html.escape(text[cursor:])); plain.append(text[cursor:])
+        # Compact prose, while preserving intentional whitespace in code blocks.
+        rendered = "".join(rich)
+        pieces = re.split(r"(<pre>[\s\S]*?</pre>)", rendered)
+        rendered = "".join(part if part.startswith("<pre>") else re.sub(r"\n(?:[ \t]*\n){2,}", "\n\n", part) for part in pieces)
+        return rendered.strip(), re.sub(r"\n(?:[ \t]*\n){2,}", "\n\n", "".join(plain)).strip()
+
     def ai_markdown_reply(self, title: str, body: Any, *, reply_markup: dict[str, Any] | None = None) -> dict[str, Any]:
-        plain = self.normalize_ai_reply_text(body, title=title)
+        text = self.normalize_ai_reply_text(body, title=title)
+        rich, plain = self.format_ai_text(text)
         return {
-            "text": plain,
-            "parse_mode": "",
+            "text": rich if rich != html.escape(plain) else plain,
+            "parse_mode": "HTML" if rich != html.escape(plain) else "",
             "fallback_text": plain,
             "reply_markup": reply_markup if isinstance(reply_markup, dict) else None,
         }
@@ -237,7 +270,7 @@ class TelegramMessageRenderer:
         text = str(reply.get("text") or "")
         fallback_text = str(reply.get("fallback_text") or text)
         try:
-            result = self.sender.send_text(token=token, chat_id=chat_id, text=text, parse_mode="MarkdownV2")
+            result = self.sender.send_text(token=token, chat_id=chat_id, text=text, parse_mode=str(reply.get("parse_mode") or ""))
         except Exception:
             result = self.sender.send_text(token=token, chat_id=chat_id, text=fallback_text)
         return self.host.platform.extract_telegram_message_id(result)
@@ -263,7 +296,7 @@ class TelegramMessageRenderer:
                 message_id=message_id,
                 text=text,
                 reply_markup=markup,
-                parse_mode="MarkdownV2",
+                parse_mode=str(reply.get("parse_mode") or ""),
             )
         except Exception:
             self.sender.edit_message_text(

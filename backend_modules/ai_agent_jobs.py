@@ -21,21 +21,21 @@ class AgentJobs:
 
     @staticmethod
     def _public(job):
-        return copy.deepcopy({k:v for k,v in job.items() if k in {'id','status','steps','text','question','progress','approval','created'}})
+        return copy.deepcopy({k:v for k,v in job.items() if k in {'id','status','steps','text','question','progress','approval','created','conversationId'}})
 
     def list(self, owner):
         with self.lock:
             self._expire()
             return [self._public(v) for v in list(self.jobs.values()) if v['owner'] == owner][-20:]
 
-    def start(self, owner, runner, *, question='', finished=None):
+    def start(self, owner, runner, *, question='', finished=None, conversation_id=''):
         with self.lock:
             self._expire()
             active = [v for v in self.jobs.values() if v['status'] in ACTIVE]
             if any(v['owner'] == owner for v in active): raise ValueError('当前会话有未结束任务，请等待、确认或停止后再试')
             if len(active) >= 4 or len(self.jobs) >= 64: raise ValueError('Agent 任务较多，请稍后再试')
             task_id = uuid.uuid4().hex
-            job = {'owner':owner, 'id':task_id, 'status':'running','steps':[], 'text':'', 'question':question,
+            job = {'owner':owner, 'id':task_id, 'status':'running','steps':[], 'text':'', 'question':question, 'conversationId':conversation_id,
                    'progress':'正在准备任务', 'approval':None, 'pending':None, 'created':time.time(),
                    'updated':time.monotonic(), 'cancel':threading.Event(), 'finished':finished}
             self.jobs[task_id] = job

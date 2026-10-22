@@ -46,9 +46,9 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
 
         self.assertIn("🟢 【正在播放】", result["templatePayload"]["headline"])
         self.assertIn("📚 类型：剧集", result["templatePayload"]["meta_line"])
-        self.assertIn("▸ 评分：🌟 暂无", result["templatePayload"]["rating_line"])
+        self.assertEqual(result["templatePayload"]["rating_line"], "")
         self.assertIn("🎬类型：剧集", result["templatePayload"]["content_type_line"])
-        self.assertIn("▸ 时间：⏰", result["templatePayload"]["time_line"])
+        self.assertIn("🕒", result["templatePayload"]["time_line"])
 
     def test_combines_client_and_device_name_for_device_line(self):
         factory = self.build_factory()
@@ -71,7 +71,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": False},
         )
 
-        self.assertEqual(result["templatePayload"]["device_line"], "▸ 设备：📺 SenPlayer iPhone11")
+        self.assertEqual(result["templatePayload"]["device_line"], "📺 播放设备：SenPlayer · iPhone11")
 
     def test_dedupes_repeated_client_and_device_name(self):
         factory = self.build_factory()
@@ -94,7 +94,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": False},
         )
 
-        self.assertEqual(result["templatePayload"]["device_line"], "▸ 设备：📺 iPhone")
+        self.assertEqual(result["templatePayload"]["device_line"], "📺 播放设备：iPhone")
 
     def test_prefers_current_episode_overview_for_episode_notifications(self):
         factory = PlaybackNotificationEventFactory(
@@ -136,7 +136,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": True},
         )
 
-        self.assertEqual(result["templatePayload"]["overview_line"], "📖 剧情简介：这一集的剧集简介")
+        self.assertEqual(result["templatePayload"]["overview_line"], "📖 本集简介\n这一集的剧集简介")
         self.assertEqual(result["templatePayload"]["overview_block"], "📖 剧情简介：这一集的剧集简介")
 
     def test_uses_payload_episode_overview_when_detail_has_none(self):
@@ -168,7 +168,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": True},
         )
 
-        self.assertEqual(result["templatePayload"]["overview_line"], "📖 剧情简介：陈异为保护苗靖，决定独自面对危机。")
+        self.assertEqual(result["templatePayload"]["overview_line"], "📖 本集简介\n陈异为保护苗靖，决定独自面对危机。")
 
     def test_episode_does_not_use_ambiguous_top_level_overview(self):
         factory = PlaybackNotificationEventFactory(
@@ -191,7 +191,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": True},
         )
 
-        self.assertEqual(result["templatePayload"]["overview_line"], "📖 剧情简介：暂无简介")
+        self.assertEqual(result["templatePayload"]["overview_line"], "")
 
     def test_movie_uses_current_movie_overview(self):
         factory = PlaybackNotificationEventFactory(
@@ -214,7 +214,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": True},
         )
 
-        self.assertEqual(result["templatePayload"]["overview_line"], "📖 剧情简介：北洋时代军阀们鱼肉百姓的故事。")
+        self.assertEqual(result["templatePayload"]["overview_line"], "📖 剧情简介\n北洋时代军阀们鱼肉百姓的故事。")
 
     def test_episode_headline_uses_human_friendly_title_format(self):
         factory = PlaybackNotificationEventFactory(
@@ -260,7 +260,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
         )
         self.assertEqual(
             result["templatePayload"]["title_line"],
-            "🟢 【正在播放】遮天 - S1, Ep134 - 灭杀圣联盟",
+            "🟢 开始播放\n\n遮天\n第 1 季 · 第 134 集 · 灭杀圣联盟",
         )
 
     def test_prefers_playback_info_position_ticks_for_progress_line(self):
@@ -304,7 +304,7 @@ class PlaybackNotificationEventFactoryTests(unittest.TestCase):
             bot_config={"showIp": False, "showIpGeo": False, "showOverview": False},
         )
 
-        self.assertEqual(result["templatePayload"]["progress_line"], "▸ 进度：🟢 12:25 / 20:59 (59%)")
+        self.assertEqual(result["templatePayload"]["progress_line"], "播放进度：12:25 / 20:59")
 
     def test_build_prefers_series_candidate_when_session_now_playing_exposes_episode_context(self):
         factory = PlaybackNotificationEventFactory(
@@ -488,7 +488,7 @@ class PlaybackNotificationImageResolverTests(unittest.TestCase):
             ],
         )
 
-        self.assertEqual(result["posterUrl"], "https://img/season-1?tag=")
+        self.assertEqual(result["posterUrl"], "https://img/season-1?tag=season-tag")
         self.assertEqual(result["selectedCandidate"]["itemId"], "season-1")
         self.assertEqual(result["selectedCandidate"]["tag"], "season-tag")
         self.assertEqual(result["selectedCandidate"]["source"], "parent_primary")
