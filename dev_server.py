@@ -3510,11 +3510,29 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         self._infra_response(action)
 
+    @staticmethod
+    def _infra_expected_container_id(body: dict) -> str:
+        if "expectedContainerId" not in body:
+            return ""
+        expected = body["expectedContainerId"]
+        if not isinstance(expected, str) or not re.fullmatch(r"[a-f0-9]{64}", expected):
+            raise InfraError("容器 ID 格式不正确。", code="invalid_container_id")
+        return expected
+
     def _handle_infra_container_action(self) -> None:
         body = self._read_json_body()
         if body is None:
             return
-        self._infra_response(lambda: {"operation": _infra_service().submit_container_action(str(body.get("hostId") or "").strip(), str(body.get("container") or "").strip(), str(body.get("action") or "").strip())})
+        def action() -> dict[str, Any]:
+            expected = self._infra_expected_container_id(body)
+            return {"operation": _infra_service().submit_container_action(
+                str(body.get("hostId") or "").strip(),
+                str(body.get("container") or "").strip(),
+                str(body.get("action") or "").strip(),
+                **({"expected_container_id": expected} if expected else {}),
+            )}
+
+        self._infra_response(action)
 
     def _handle_emby_ping(self) -> None:
         """媒体库配置页「重新检测」：计时访问 /System/Info，返回延迟与服务器信息。"""
@@ -3581,7 +3599,11 @@ class AppHandler(SimpleHTTPRequestHandler):
         def action() -> dict[str, Any]:
             host_id = str(body.get("hostId") or "").strip()
             container = str(body.get("container") or "").strip()
-            operation = _infra_service().submit_container_update(host_id, container, str(body.get("image") or "").strip())
+            expected = self._infra_expected_container_id(body)
+            operation = _infra_service().submit_container_update(
+                host_id, container, str(body.get("image") or "").strip(),
+                **({"expected_container_id": expected, "require_idle_container": True} if expected else {}),
+            )
             self._log_event(module="docker", action="infra_container_update", message=f"已提交容器更新任务：{container}", status=200, detail={"hostId": host_id, "container": container})
             return {"operation": operation}
 

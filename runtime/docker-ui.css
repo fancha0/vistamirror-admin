@@ -7,6 +7,61 @@ body #view-infra-docker :is(.infra-btn, .infra-tools-menu > summary) { min-heigh
 body #view-infra-docker .infra-btn-primary { background: #3478ed; border-color: #3478ed; color: #fff; }
 body #view-infra-docker .infra-btn-primary:hover { background: #2868d5; color: #fff; }
 body #view-infra-docker .infra-toolbar { gap: 8px; }
+
+#view-infra-docker .infra-card-action-dot {
+  --infra-dot-hit-size: 32px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--infra-dot-hit-size);
+  inline-size: var(--infra-dot-hit-size);
+  block-size: var(--infra-dot-hit-size);
+  min-block-size: 0;
+  margin-inline-start: auto;
+  padding: 0;
+  color: #8490a1;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: manipulation;
+  transform: none;
+}
+#view-infra-docker .infra-card-action-dot[data-tone="running"] { color: #20a675; }
+#view-infra-docker .infra-card-action-dot[data-tone="stopped"] { color: #d94b5f; }
+#view-infra-docker .infra-card-action-dot[data-tone="attention"] { color: #c4831d; }
+#view-infra-docker .infra-card-action-dot::before {
+  content: "";
+  inline-size: 14px;
+  block-size: 14px;
+  background: currentColor;
+  border-radius: 50%;
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+}
+#view-infra-docker .infra-card-action-dot::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 24px;
+  block-size: 24px;
+  box-sizing: border-box;
+  border: 1px solid #d8e4f2;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 1px #fff, 0 3px 10px #214e7d0c;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#view-infra-docker .infra-card-action-dot:hover::before { transform: scale(1.06); }
+#view-infra-docker .infra-card-action-dot:active::before { transform: scale(.94); }
+#view-infra-docker .infra-card-action-dot:focus-visible { outline: 2.5px solid #33383d; outline-offset: 2px; }
+#view-infra-docker .infra-card-action-dot[data-picker-attached]::before,
+#view-infra-docker .infra-card-action-dot[data-picker-attached]::after { opacity: 0; }
+#infra-card-action-layer { position: fixed; width: 24px; height: 24px; z-index: 1100; pointer-events: none; }
+
+@media (max-width: 640px), (pointer: coarse) {
+  #view-infra-docker .infra-card-action-dot { --infra-dot-hit-size: 44px; }
+}
+
 body #view-infra-docker .infra-tabs button { min-height: 34px; padding: 6px 12px; border-radius: 8px; font-size: 13px !important; }
 body #view-infra-docker .infra-tabs button b { font-size: 11px !important; font-weight: 500; }
 body #view-infra-docker .infra-docker-status-row { padding-top: 10px; }
@@ -83,7 +138,8 @@ body #view-infra-docker button:disabled { cursor: not-allowed; }
   body #infra-modal .infra-form :is(input:not([type=checkbox]), select) { font-size: 16px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body #view-infra-docker :is(button, .infra-app-card, summary span) { transition: none; }
+  body #view-infra-docker :is(button, .infra-app-card, summary span),
+  #view-infra-docker .infra-card-action-dot::before { transition: none; }
 }
 
 body #view-infra-docker .infra-host-picker[hidden] { display: none; }

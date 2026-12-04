@@ -987,6 +987,7 @@ class InfraOperationManager:
         callback: Callable[..., dict[str, Any]],
         with_progress: bool = False,
         prepare: Callable | None = None,
+        require_idle_container: bool = False,
     ) -> dict[str, Any]:
         operation = {
             "id": uuid.uuid4().hex,
@@ -1010,6 +1011,12 @@ class InfraOperationManager:
                     if (existing.get("hostId") == host_id and existing.get("target") == target
                             and existing.get("action") == action and existing.get("status") in {"queued", "running"}):
                         raise InfraError("该容器已有更新任务，请等待完成。", status=409, code="update_already_pending")
+            if require_idle_container and any(
+                row.get("hostId") == host_id and row.get("target") == target
+                and str(row.get("action") or "").startswith("container_") and row.get("status") in {"queued", "running"}
+                for row in rows
+            ):
+                raise InfraError("该容器已有排队或执行中的任务。", status=409, code="container_busy")
             rows.append(operation)
             self._save(rows)
             target_lock = self._target_locks.setdefault(host_id, threading.Lock())
@@ -1592,7 +1599,7 @@ class InfraService:
                 entry["future"].set_exception(err)
             raise
 
-    def submit_container_update(self, host_id: str, container: str, image: str = "", *, expected_container_id: str = "") -> dict[str, Any]:
+    def submit_container_update(self, host_id: str, container: str, image: str = "", *, expected_container_id: str = "", require_idle_container: bool = False) -> dict[str, Any]:
         """拉取新镜像并原地重建容器（本机）；远程主机交给 Compose 或提示手动。"""
         if not DOCKER_TARGET_PATTERN.match(str(container or "")):
             raise InfraError("容器标识格式不正确。", code="invalid_container")
@@ -1627,6 +1634,7 @@ class InfraService:
             target=container,
             description=f"更新容器 {container} → {target_image}",
             callback=callback,
+            require_idle_container=require_idle_container,
             with_progress=True,
             prepare=lambda report: self._prepare_shared_image(target_image, report),
         )
@@ -1715,23 +1723,39 @@ class InfraService:
         result = self._runner(self._host(host_id)).run(f"docker logs --tail {count} --timestamps {shlex.quote(container)} 2>&1", timeout=45)
         return {"hostId": host_id, "container": container, "logs": str(result.get("stdout") or ""), "exitCode": int(result.get("exitCode") or 0)}
 
-    def submit_container_action(self, host_id: str, container: str, action: str) -> dict[str, Any]:
+    def submit_container_action(self, host_id: str, container: str, action: str, *, expected_container_id: str = "") -> dict[str, Any]:
         if action not in ALLOWED_CONTAINER_ACTIONS:
             raise InfraError("不支持的容器操作。", code="invalid_action")
         if not DOCKER_TARGET_PATTERN.match(str(container or "")):
             raise InfraError("容器标识格式不正确。", code="invalid_container")
-        if self._is_local_host_id(host_id):
-            callback = lambda: self._local_docker().container_action(container, action)
-        else:
+        if expected_container_id and not re.fullmatch(r"[a-f0-9]{64}", expected_container_id):
+            raise InfraError("容器 ID 格式不正确。", code="invalid_container_id")
+
+        def check_identity(actual_id: str) -> None:
+            if actual_id != expected_container_id:
+                raise InfraError("容器已改变，请重新选择。", status=409, code="container_changed")
+
+        def callback() -> dict[str, Any]:
+            target = expected_container_id or container
+            if self._is_local_host_id(host_id):
+                client = self._local_docker()
+                if expected_container_id:
+                    check_identity(str(client.inspect_container(container).get("Id") or ""))
+                return client.container_action(target, action)
+
+            if expected_container_id:
+                identity = self._checked_run(host_id, f"docker inspect --type container --format '{{{{.Id}}}}' {shlex.quote(container)}", timeout=30)
+                check_identity(str(identity.get("output") or "").strip())
             option = " --time 20" if action in {"stop", "restart"} else ""
-            command = f"docker container {action}{option} {shlex.quote(container)}"
-            callback = lambda: self._checked_run(host_id, command, timeout=90)
+            return self._checked_run(host_id, f"docker container {action}{option} {shlex.quote(target)}", timeout=90)
+
         return self.operations.submit(
             host_id=host_id,
             action=f"container_{action}",
             target=container,
             description=f"容器 {container} 执行 {action}",
             callback=callback,
+            require_idle_container=bool(expected_container_id),
         )
 
     def submit_image_pull(self, host_id: str, image: str) -> dict[str, Any]:

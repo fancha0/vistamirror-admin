@@ -1,0 +1,16 @@
+{
+  "name": "vistamirror-status-picker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:runtime": "node build.mjs --runtime",
+    "demo": "node build.mjs --serve"
+  },
+  "engines": { "node": ">=22.15" },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  }
+}

@@ -36,6 +36,8 @@
     batchUpdating: false,
     opSeen: {},
     activeUpdateKeys: "",
+    dockerQuick: null,
+    dockerQuickSubmissions: new Map(),
     updateWatch: { opId: "", container: "", timer: 0 },
     loading: new Set()
   };
@@ -51,16 +53,17 @@
   }
 
   function toast(message, isError = false) {
+    const node = $("#global-toast");
+    const duration = isError ? 4200 : 2600;
+    node?.classList.toggle("error", isError);
     if (typeof window.showToast === "function") {
-      window.showToast(String(message || ""), isError ? "error" : "success");
+      window.showToast(String(message || ""), duration);
       return;
     }
-    const node = $("#global-toast");
     if (!node) return;
     node.textContent = String(message || "");
-    node.classList.toggle("error", isError);
     node.hidden = false;
-    window.setTimeout(() => { node.hidden = true; }, 2600);
+    window.setTimeout(() => { node.hidden = true; }, duration);
   }
 
   async function request(path, options = {}) {
@@ -148,10 +151,14 @@
 
   async function loadOperations() {
     if (state.opsRequest) return state.opsRequest;
+    const acceptedQuick = [...state.dockerQuickSubmissions].filter(([, submission]) => submission.accepted);
     state.opsRequest = (async () => {
       const payload = await request("/api/infra/operations?limit=80");
       if (!state.summary) state.summary = {};
       state.summary.operations = payload.operations || [];
+      for (const [key, submission] of acceptedQuick) {
+        if (state.dockerQuickSubmissions.get(key) === submission) state.dockerQuickSubmissions.delete(key);
+      }
       renderOperations();
       const op = state.summary.operations.find(item => String(item.id) === state.updateWatch.opId);
       if (op && !$("#infra-modal")?.hidden) renderUpdateModal(op);
@@ -175,7 +182,7 @@
   function activityMarkup(item) {
     const status = String(item.status || "queued");
     const labels = { queued: "排队中", running: "执行中", success: "已完成", failed: "失败" };
-    const actions = { container_update: "更新容器", restart: "重启容器", start: "启动容器", stop: "停止容器", image_pull: "拉取镜像" };
+    const actions = { container_update: "更新容器", container_restart: "重启容器", container_start: "启动容器", container_stop: "停止容器", container_unpause: "恢复容器", restart: "重启容器", start: "启动容器", stop: "停止容器", image_pull: "拉取镜像" };
     const name = item.target || "未命名任务";
     const title = actions[item.action] || String(item.description || item.action || "操作记录").split(" → ")[0];
     const end = item.finishedAt ? Date.parse(item.finishedAt) : Date.now();
@@ -264,6 +271,7 @@
       loadDockerInventory(true).catch(() => {});
     }
     renderUpdateToolbar();
+    if (state.dockerQuick) renderDockerQuick();
   }
 
   function scheduleOperationPoll(busy = false) {
@@ -321,6 +329,15 @@
     if (healthy) return { key: "healthy", tone: "healthy", label: "健康", raw, running: true, healthy: true };
     if (running) return { key: "running", tone: "running", label: "运行中", raw, running: true, healthy: false };
     return { key: "stopped", tone: "exited", label: "已停止", raw, running: false, healthy: false };
+  }
+
+  function containerDotTone(row, status) {
+    const state = String(row.State || "").trim().toLowerCase();
+    const detail = String(row.Status || "").trim().toLowerCase();
+    if (status.tone === "warning" || state === "removing" || /\((?:health:\s*)?starting\)/.test(detail)) return "attention";
+    if (state === "running" || (!state && /^up\b/.test(detail))) return "running";
+    if (["exited", "stopped", "created"].includes(state) || (!state && /^(?:exited|stopped|created)\b/.test(detail))) return "stopped";
+    return "unknown";
   }
 
   function uniquePorts(value) {
@@ -587,10 +604,12 @@
     const autoUpdate = Boolean(row.AutoUpdate);
     const activeOp = activeUpdateFor(name);
     const settingsKey = JSON.stringify([state.activeHostId, name]);
+    const cardActions = state.dockerPresentation !== "list" && /^[a-f0-9]{64}$/.test(row.ID || "");
     return `<article class="infra-app-card" data-container-name="${esc(name)}">
       <div class="infra-app-identity">
         <span class="infra-app-avatar" aria-hidden="true">${esc(name.charAt(0).toUpperCase() || "D")}</span>
         <div><h3 title="${esc(name)}">${esc(name)}</h3><span class="infra-state-pill ${esc(status.tone)}">${esc(status.label)}</span>${hasUpdate ? `<span class="infra-update-pill">有更新</span>` : ""}</div>
+        ${cardActions ? `<button class="infra-card-action-dot" type="button" data-infra-action="toggle-card-actions" data-quick-container-id="${esc(row.ID)}" data-tone="${containerDotTone(row, status)}" aria-label="展开 ${esc(name)} 的容器操作" aria-expanded="false" title="容器操作"></button>` : ""}
       </div>
       <p class="infra-app-image" title="${esc(row.Image || "未标记镜像")}">${esc(row.Image || "未标记镜像")}</p>
       <dl class="infra-app-resources">
@@ -601,8 +620,8 @@
       <div class="infra-app-actions">
         <span class="infra-app-project" title="${esc(project || "独立容器")}">${esc(project || "独立容器")}</span>
         <button class="infra-action-btn" type="button" data-infra-action="container-logs" data-container="${esc(name)}" aria-label="查看 ${esc(name)} 日志">日志</button>
-        <button class="infra-action-btn" type="button" data-container-action="${primaryAction}" data-container="${esc(name)}" ${activeOp ? "disabled" : ""} aria-label="${primaryLabel} ${esc(name)}">${primaryLabel}</button>
-        ${hasUpdate && !blockedReason && !activeOp ? `<button class="infra-action-btn primary" type="button" data-infra-action="update-container" data-container="${esc(name)}">更新</button>` : ""}
+        ${cardActions ? "" : `<button class="infra-action-btn" type="button" data-container-action="${primaryAction}" data-container="${esc(name)}" ${activeOp ? "disabled" : ""} aria-label="${primaryLabel} ${esc(name)}">${primaryLabel}</button>`}
+        ${!cardActions && hasUpdate && !blockedReason && !activeOp ? `<button class="infra-action-btn primary" type="button" data-infra-action="update-container" data-container="${esc(name)}">更新</button>` : ""}
       </div>
       ${activeOp ? `<div class="infra-update-progress" data-op-container="${esc(name)}" role="status">
         <div class="infra-update-progress-head"><span class="infra-update-progress-step">${esc(activeOp.status === "queued" ? "排队中…" : activeOp.progress?.step || "执行中…")}</span><span class="infra-update-progress-pct">${activeOp.progress?.percent != null ? `${metricPercent(activeOp.progress.percent)}%` : ""}</span></div>
@@ -624,7 +643,7 @@
           <div class="infra-app-policy"><span>自动更新 <small>每 6 小时检查</small></span><button class="infra-policy-toggle ${autoUpdate ? "on" : ""}" type="button" data-infra-action="toggle-auto-update" data-container="${esc(name)}" data-enabled="${autoUpdate ? "0" : "1"}" aria-pressed="${autoUpdate}" ${blockedReason && !autoUpdate || activeOp ? "disabled" : ""}>${autoUpdate ? "已开启" : "关闭"}</button></div>
           <div class="infra-app-more-actions">
             <button class="infra-action-btn" type="button" data-infra-action="edit-update-target" data-container="${esc(name)}" ${blockedReason || activeOp ? "disabled" : ""}>更换镜像</button>
-            ${status.running ? `<button class="infra-action-btn" type="button" data-container-action="pause" data-container="${esc(name)}" ${activeOp ? "disabled" : ""}>暂停</button><button class="infra-action-btn danger" type="button" data-container-action="stop" data-container="${esc(name)}" ${activeOp ? "disabled" : ""}>停止</button>` : ""}
+            ${status.running ? `<button class="infra-action-btn" type="button" data-container-action="pause" data-container="${esc(name)}" ${activeOp ? "disabled" : ""}>暂停</button>${cardActions ? "" : `<button class="infra-action-btn danger" type="button" data-container-action="stop" data-container="${esc(name)}" ${activeOp ? "disabled" : ""}>停止</button>`}` : ""}
           </div>
         </div>
       </details>
@@ -671,18 +690,21 @@
     const root = $("#infra-docker-content");
     if (!root) return;
     root.classList.toggle("is-tabular", state.dockerTab === "images" || (state.dockerTab === "projects" && state.dockerPresentation === "list"));
-    if (!state.activeHostId) { renderDockerFilters(0, 0); root.innerHTML = emptyGuide("未发现可用的 Docker 服务器。"); return; }
+    if (!state.activeHostId) { closeDockerQuick(); renderDockerFilters(0, 0); root.innerHTML = emptyGuide("未发现可用的 Docker 服务器。"); return; }
     if (state.inventory?.error) { renderDockerFilters(0, 0); root.innerHTML = emptyGuide(state.inventory.error); renderOperations(); return; }
     const focused = document.activeElement;
     const focusKey = root.contains(focused) ? {
       container: focused.closest("[data-container-name]")?.dataset.containerName,
       action: focused.dataset.infraAction || focused.dataset.containerAction,
+      containerId: focused.dataset.quickContainerId,
       summary: focused.tagName === "SUMMARY"
     } : null;
     root.innerHTML = state.dockerTab === "projects" ? projectRows() : state.dockerTab === "containers" ? containerRows() : imageRows();
     if (focusKey?.container) {
       const card = $$("[data-container-name]", root).find((item) => item.dataset.containerName === focusKey.container);
-      const next = card && (focusKey.summary ? $("summary", card) : $$("button", card).find((button) => (button.dataset.infraAction || button.dataset.containerAction) === focusKey.action));
+      const next = card && (focusKey.summary ? $("summary", card) : $$("button", card).find((button) =>
+        (button.dataset.infraAction || button.dataset.containerAction) === focusKey.action
+        && (!focusKey.containerId || button.dataset.quickContainerId === focusKey.containerId)));
       next?.focus({ preventScroll: true });
     }
     renderOperations();
@@ -755,6 +777,7 @@
 
   function openModal(title, eyebrow, content, opts = {}) {
     // A modal replaces the detail/activity drawer and its dimming layer.
+    closeDockerQuick();
     closeDockerDrawers();
     $("#infra-modal-title").textContent = title;
     $("#infra-modal-eyebrow").textContent = eyebrow;
@@ -1153,6 +1176,7 @@
   }
 
   function activate(view) {
+    if (view !== "infra-docker") closeDockerQuick();
     window.clearTimeout(state.opsTimer);
     state.opsTimer = 0;
     stopAutoRefresh();
@@ -1264,13 +1288,207 @@
   }
 
   async function submitContainerUpdate(container, image = "") {
-    const payload = await postAction("/api/infra/containers/update", { hostId: state.activeHostId, container, image }, `容器 ${container} 更新已进入队列。`);
+    const payload = await postContainerUpdate(state.activeHostId, container, image);
     await loadOperations();
     const opId = String(payload.operation?.id || "");
     if (opId) openUpdateProgressModal(container, opId);
     window.setTimeout(() => {
       if (activeView() === "infra-docker") loadDockerInventory(true).catch(() => {});
     }, 1500);
+  }
+
+  function postContainerUpdate(hostId, container, image, expectedContainerId) {
+    const identity = expectedContainerId ? { expectedContainerId } : {};
+    return postAction("/api/infra/containers/update", { hostId, container, image, ...identity }, `容器 ${container} 更新已进入队列。`);
+  }
+
+  function postContainerAction(hostId, container, action, expectedContainerId) {
+    const identity = expectedContainerId ? { expectedContainerId } : {};
+    return postAction("/api/infra/containers/action", { hostId, container, action, ...identity }, "容器操作已进入队列。");
+  }
+
+  function markQuickTrigger(quick, active) {
+    const trigger = quick.trigger;
+    trigger.setAttribute("aria-expanded", String(active && quick.open));
+    if (active) {
+      trigger.dataset.pickerAttached = "true";
+      trigger.setAttribute("aria-controls", quick.layer.id);
+    } else {
+      delete trigger.dataset.pickerAttached;
+      trigger.removeAttribute("aria-controls");
+    }
+  }
+
+  function closeDockerQuick() {
+    const quick = state.dockerQuick;
+    if (!quick) return;
+    state.dockerQuick = null;
+    clearTimeout(quick.collapseTimer);
+    window.cancelAnimationFrame(quick.positionFrame);
+    quick.listeners.abort();
+    quick.picker?.destroy();
+    quick.layer.remove();
+    markQuickTrigger(quick, false);
+    quick.trigger.removeAttribute("aria-busy");
+  }
+
+  function quickRow(quick) {
+    if (state.activeHostId !== quick.hostId || state.inventory?.hostId !== quick.hostId || state.inventory.error) return;
+    return (state.inventory.containers || []).find(row => row.ID === quick.containerId && containerName(row) === quick.name);
+  }
+
+  function quickActions(quick, row) {
+    const rawState = String(row.State || "").toLowerCase();
+    const key = JSON.stringify([quick.hostId, quick.name]);
+    const busy = state.dockerQuickSubmissions.has(key) || (state.summary?.operations || []).some(op =>
+      op.hostId === quick.hostId && op.target === quick.name && String(op.action || "").startsWith("container_") && ["queued", "running"].includes(op.status));
+    const blocked = busy ? "该容器已有排队或执行中的任务。"
+      : ["restarting", "removing", "dead"].includes(rawState) ? "容器状态正在变化或不可用。" : "";
+    const info = state.imageUpdates[quick.name];
+    const cached = info && (!info.containerId || info.containerId === row.ID)
+      && (!info.image || info.image === row.Image) && (!info.imageId || !row.ImageID || info.imageId === row.ImageID) ? info : null;
+    const updateReason = row.UpdateBlockedReason || cached?.blockedReason || (cached?.canUpdate === false ? "此容器暂不支持更新。" : "")
+      || (!cached?.updateAvailable ? (cached?.status === "current" ? "镜像已是最新。" : "尚未检测到可用更新。") : "");
+    const id = rawState === "paused" ? "unpause" : rawState === "running" ? "restart" : "start";
+    const actions = [
+      { id, label: { start: "启动", unpause: "恢复", restart: "重启" }[id], icon: id === "restart" ? "restart" : "start",
+        reason: blocked || (!["running", "paused", "exited", "created"].includes(rawState) ? "当前状态无法执行此操作。" : "") },
+      { id: "update", label: "更新", icon: "update", reason: blocked || updateReason },
+      { id: "stop", label: "停止", icon: "stop", reason: blocked || (rawState !== "running" ? "仅运行中的容器可以停止。" : "") },
+    ];
+    return actions.map(action => ({ ...action, disabled: Boolean(action.reason) }));
+  }
+
+  function placeDockerQuick(quick) {
+    const rect = quick.trigger.getBoundingClientRect();
+    if (!rect.width || rect.bottom < 0 || rect.top > window.innerHeight) { closeDockerQuick(); return; }
+    const center = rect.left + rect.width / 2;
+    const top = rect.top + (rect.height - 24) / 2;
+    quick.layer.style.left = `${center - 12}px`;
+    quick.layer.style.top = `${top}px`;
+    return { expandLeft: center >= 158, tooltipBelow: top < 84, closedColor: window.getComputedStyle(quick.trigger).color };
+  }
+
+  function renderDockerQuick() {
+    const quick = state.dockerQuick;
+    if (!quick) return;
+    const row = quickRow(quick);
+    const trigger = row && $(`#infra-docker-content [data-quick-container-id="${quick.containerId}"]`);
+    if (!trigger) { closeDockerQuick(); return; }
+    if (quick.trigger !== trigger) {
+      markQuickTrigger(quick, false);
+      quick.trigger = trigger;
+    }
+    markQuickTrigger(quick, Boolean(quick.picker));
+    const position = placeDockerQuick(quick);
+    if (position) quick.picker?.update({ ...position, actions: quickActions(quick, row) });
+  }
+
+  async function openDockerQuick(trigger) {
+    if (state.dockerQuick?.trigger === trigger) {
+      const quick = state.dockerQuick;
+      if (quick.open) quick.picker.close();
+      else if (quick.picker && !quick.attempt) {
+        clearTimeout(quick.collapseTimer);
+        quick.picker.open();
+      }
+      return;
+    }
+    closeDockerQuick();
+    const layer = document.createElement("div");
+    layer.id = "infra-card-action-layer";
+    const quick = { hostId: state.activeHostId, containerId: trigger.dataset.quickContainerId,
+      name: trigger.closest("[data-container-name]")?.dataset.containerName,
+      trigger, layer, listeners: new AbortController(), open: false, picker: null, attempt: null };
+    const row = quickRow(quick);
+    if (!row) { toast("容器已变化，请刷新后重试。", true); return; }
+    state.dockerQuick = quick;
+    const { signal } = quick.listeners;
+    const outside = (event) => {
+      if (quick.layer.contains(event.target) || quick.trigger.contains(event.target)) return;
+      if (quick.open) quick.picker.close();
+      else if (!quick.picker) closeDockerQuick();
+    };
+    document.addEventListener("pointerdown", outside, { signal });
+    document.addEventListener("focusin", outside, { signal });
+    trigger.setAttribute("aria-busy", "true");
+    try {
+      const { createStatusPicker } = await import("./components/StatusPicker/StatusPickerEngine.js?v=20261204-status-dot-1");
+      if (state.dockerQuick !== quick) return;
+      quick.trigger.removeAttribute("aria-busy");
+      const target = quickRow(quick);
+      if (!target || !quick.trigger.isConnected) { closeDockerQuick(); return; }
+      const position = placeDockerQuick(quick);
+      if (!position) return;
+      document.body.append(layer);
+      quick.picker = createStatusPicker(layer, {
+        compact: true, ...position, actions: quickActions(quick, target),
+        onOpenChange(open, restoreFocus) {
+          quick.open = open;
+          markQuickTrigger(quick, true);
+          if (restoreFocus && !open) quick.trigger.focus({ preventScroll: true });
+          if (!open) quick.collapseTimer = window.setTimeout(() => {
+            if (state.dockerQuick === quick) closeDockerQuick();
+          }, 420);
+        },
+        onAction: id => runDockerQuick(quick, id),
+        onActionMotionEnd() {
+          if (quick.attempt) { quick.attempt.motionDone = true; finishDockerQuick(quick); }
+        },
+      });
+      quick.picker.open();
+      const reposition = () => {
+        if (quick.positionFrame) return;
+        quick.positionFrame = window.requestAnimationFrame(() => {
+          quick.positionFrame = 0;
+          renderDockerQuick();
+        });
+      };
+      window.addEventListener("scroll", reposition, { capture: true, passive: true, signal });
+      window.addEventListener("resize", reposition, { passive: true, signal });
+    } catch (error) {
+      if (state.dockerQuick === quick) {
+        closeDockerQuick();
+        toast(`操作选择器加载失败：${error.message}`, true);
+      }
+    }
+  }
+
+  function finishDockerQuick(quick) {
+    const attempt = quick.attempt;
+    if (state.dockerQuick !== quick || !attempt?.motionDone || attempt.sending) return;
+    closeDockerQuick();
+    if (attempt.operationId) openUpdateProgressModal(quick.name, attempt.operationId);
+  }
+
+  async function runDockerQuick(quick, id) {
+    if (state.dockerQuick !== quick || quick.attempt) return;
+    const row = quickRow(quick);
+    const action = row && quickActions(quick, row).find(choice => choice.id === id && !choice.disabled);
+    if (!action) return;
+    clearTimeout(quick.collapseTimer);
+    const key = JSON.stringify([quick.hostId, quick.name]);
+    const submission = { accepted: false };
+    const attempt = { sending: true, motionDone: false };
+    quick.attempt = attempt;
+    state.dockerQuickSubmissions.set(key, submission);
+    try {
+      const payload = id === "update" ? await postContainerUpdate(quick.hostId, quick.name, "", row.ID)
+        : await postContainerAction(quick.hostId, quick.name, id, row.ID);
+      submission.accepted = true;
+      if (id === "update") attempt.operationId = payload.operation?.id;
+      // An earlier poll may have started before this operation was accepted.
+      Promise.resolve(state.opsRequest).catch(() => {}).then(() => loadOperations()).catch(() => scheduleOperationPoll(true));
+      if (id !== "update" && activeView() === "infra-docker" && state.activeHostId === quick.hostId) {
+        loadDockerInventory(true).catch(() => {});
+      }
+    } catch (error) {
+      state.dockerQuickSubmissions.delete(key);
+      toast(error.message, true);
+    } finally {
+      attempt.sending = false;
+      finishDockerQuick(quick);
+    }
   }
 
   // ---- 更新进度弹窗 ----
@@ -1436,7 +1654,7 @@
     if (containerAction) {
       button.disabled = true;
       try {
-        await postAction("/api/infra/containers/action", { hostId: state.activeHostId, container: button.dataset.container, action: containerAction }, "容器操作已进入队列。");
+        await postContainerAction(state.activeHostId, button.dataset.container, containerAction);
         await loadOperations();
         window.setTimeout(() => {
           if (activeView() === "infra-docker") loadDockerInventory(true).catch(() => {});
@@ -1475,6 +1693,7 @@
     try {
       if (action === "close-modal") closeModal();
       else if (action === "close-docker-drawers") closeDockerDrawers();
+      else if (action === "toggle-card-actions") await openDockerQuick(button);
       else if (action === "toggle-docker-activity") {
         state.dockerDetail = null;
         const drawer = $("#infra-docker-activity-drawer");
@@ -1556,6 +1775,7 @@
       renderDocker();
     }
     if (event.target.matches("#infra-docker-host-select")) {
+      closeDockerQuick();
       state.activeHostId = event.target.value;
       state.updateSequence++;
       state.updateRequest = false;
@@ -1637,6 +1857,7 @@
     if (event.target.id === "infra-modal") closeModal();
   });
   document.addEventListener("keydown", (event) => {
+    if (event.defaultPrevented) return;
     const activity = $("#infra-docker-activity-drawer");
     if (event.key === "Tab" && activity && !activity.hidden) {
       const targets = Array.from(activity.querySelectorAll('button:not(:disabled), input, summary, [tabindex="0"]')).filter(node => node.getClientRects().length);
@@ -1665,6 +1886,8 @@
   window.addEventListener("resize", () => {
     if (!$("#infra-modal")?.hidden && $("#infra-modal .infra-log-modal")) renderLogWindow();
   });
+  window.addEventListener("vistamirror:auth-lock", closeDockerQuick);
+  window.addEventListener("pagehide", closeDockerQuick);
   // Read-only catalog for the command palette; never execute container actions here.
   window.vistaDockerSearch = {
     async rows() {

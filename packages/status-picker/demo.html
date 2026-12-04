@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status Picker</title>
+<style>
+  body{margin:0;padding:16px;background:#f5f5f5;color:#1c1c1e;font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,sans-serif}
+  main{max-width:720px;margin-inline:auto}
+  footer{display:flex;align-items:center;justify-content:center;gap:12px;min-height:38px;flex-wrap:wrap}
+  button{padding:8px 12px;border:1px solid #cbd1d5;border-radius:8px;background:#fff;color:inherit;font:inherit;cursor:pointer}
+</style>
+<main>
+  <div id="preview"></div>
+  <footer><button type="button" id="copy">Copy React example</button><output aria-live="polite" id="feedback"></output></footer>
+</main>
+<script type="module">
+  import { createStatusPicker } from './StatusPickerEngine.js';
+  const picker = createStatusPicker(document.querySelector('#preview'));
+  window.addEventListener('pagehide', event => { if (!event.persisted) picker.destroy(); });
+  const snippet = 'import { StatusPicker } from "./StatusPicker";\n\nexport default function App() {\n  return <StatusPicker />;\n}';
+  document.querySelector('#copy').addEventListener('click', async () => {
+    const feedback = document.querySelector('#feedback');
+    try {
+      await navigator.clipboard.writeText(snippet);
+      feedback.value = 'Example copied.';
+    } catch {
+      feedback.value = 'Copy failed. Select and copy the example below.';
+      if (!document.querySelector('pre')) {
+        const code = document.createElement('pre');
+        code.style.whiteSpace = 'pre-wrap';
+        code.textContent = snippet;
+        feedback.closest('footer').after(code);
+      }
+    }
+  });
+</script>
+</html>

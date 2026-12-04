@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import pathlib
 import tempfile
+import threading
 import time
 import unittest
+from unittest.mock import Mock
 
 from backend_modules.infra_service import InfraCredentialCipher, InfraError, InfraService, LocalDockerClient
 
@@ -156,6 +158,53 @@ class InfraServiceTests(unittest.TestCase):
         with self.assertRaises(InfraError):
             self.service.submit_container_action("nas01", "emby; reboot", "restart")
         self.assertNotIn("nas01", self.runners)
+
+    def test_bound_action_rechecks_identity_and_operates_by_id(self) -> None:
+        selected = "a" * 64
+        local = Mock()
+        local.inspect_container.return_value = {"Id": "b" * 64}
+        self.service._local_docker = lambda: local
+        self.service.operations.submit = Mock(return_value={})
+        self.service.submit_container_action("local-docker", "emby", "restart", expected_container_id=selected)
+        job = self.service.operations.submit.call_args.kwargs
+        self.assertEqual(job["target"], "emby")
+        self.assertTrue(job["require_idle_container"])
+        with self.assertRaises(InfraError) as failure:
+            job["callback"]()
+        self.assertEqual(failure.exception.code, "container_changed")
+        local.container_action.assert_not_called()
+
+        local.inspect_container.return_value = {"Id": selected}
+        job["callback"]()
+        local.container_action.assert_called_once_with(selected, "restart")
+
+    def test_bound_remote_action_inspects_name_then_uses_id(self) -> None:
+        selected = "a" * 64
+        runner = FakeRunner({"docker inspect": {"exitCode": 0, "stdout": selected + "\n"}})
+        self.runners["nas01"] = runner
+        self.service.operations.submit = Mock(return_value={})
+        self.service.submit_container_action("nas01", "emby", "stop", expected_container_id=selected)
+        self.service.operations.submit.call_args.kwargs["callback"]()
+        self.assertEqual(runner.commands, [
+            "docker inspect --type container --format '{{.Id}}' emby",
+            f"docker container stop --time 20 {selected}",
+        ])
+
+    def test_bound_action_rejects_a_second_inflight_operation(self) -> None:
+        selected = "a" * 64
+        release = threading.Event()
+        local = Mock()
+        local.inspect_container.return_value = {"Id": selected}
+        local.container_action.side_effect = lambda *_: release.wait(2) and {"exitCode": 0}
+        self.service._local_docker = lambda: local
+        try:
+            self.service.submit_container_action("local-docker", "emby", "restart", expected_container_id=selected)
+            with self.assertRaises(InfraError) as error:
+                self.service.submit_container_action("local-docker", "emby", "stop", expected_container_id=selected)
+            self.assertEqual(error.exception.code, "container_busy")
+        finally:
+            release.set()
+            self.service.operations._executor.shutdown(wait=True)
 
     def test_compose_update_is_queued_and_finishes(self) -> None:
         project = self.service.save_project(
