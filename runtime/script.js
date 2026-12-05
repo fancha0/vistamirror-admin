@@ -3052,7 +3052,7 @@ function renderAdminCredentialForm() {
     }
   });
   if (elements.adminCredentialSubmit) {
-    elements.adminCredentialSubmit.disabled = appState.adminCredentialLoading;
+    elements.adminCredentialSubmit.disabled = appState.adminCredentialLoading || managedByEnv || !allowUpdate;
     if (appState.adminCredentialLoading) {
       elements.adminCredentialSubmit.textContent = "更新中...";
     } else if (managedByEnv) {
@@ -3072,12 +3072,13 @@ function renderAdminCredentialForm() {
 }
 
 async function loadAdminCredentialMeta(options = {}) {
-  const { silent = false } = options;
+  const { silent = false, signal } = options;
   if (!appState.authenticated) {
     return;
   }
   try {
-    const payload = await inviteApiFetch("/api/auth/admin-credential-meta", { method: "GET" });
+    const payload = await inviteApiFetch("/api/auth/admin-credential-meta", { method: "GET", signal });
+    if (signal?.aborted) return false;
     appState.adminCredentialMeta = {
       username: String(payload?.username || appState.authUser || ""),
       managedByEnv: Boolean(payload?.managedByEnv),
@@ -3086,10 +3087,14 @@ async function loadAdminCredentialMeta(options = {}) {
     };
     appState.envControlledFields = mergeEnvControlledFields(payload?.envControlledFields, "adminAuth");
     renderAdminCredentialForm();
+    return true;
   } catch (error) {
+    if (signal?.aborted) return false;
+    if (error?.status === 401 && error?.payload?.error === "unauthorized") onUnauthorizedDetected();
     if (!silent) {
       setAdminCredentialFeedback(`读取管理员凭据状态失败：${error.message || "未知错误"}`, "error");
     }
+    return false;
   }
 }
 
@@ -3170,7 +3175,8 @@ async function handleAdminCredentialSubmit(event) {
     setAuthError("管理员账号密码已更新，请使用新凭据重新登录。");
     showToast("管理员凭据已更新，请重新登录。", 1300);
   } catch (error) {
-    setAdminCredentialFeedback(String(error?.message || "更新失败，请稍后重试。"), "error");
+    if (error?.status === 401 && error?.payload?.error === "unauthorized") onUnauthorizedDetected();
+    else setAdminCredentialFeedback(String(error?.message || "更新失败，请稍后重试。"), "error");
   } finally {
     appState.adminCredentialLoading = false;
     renderAdminCredentialForm();

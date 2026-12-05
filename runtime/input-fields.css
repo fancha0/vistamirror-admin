@@ -1,0 +1,191 @@
+/* Modules keep field geometry and native behavior. The shared state layer
+   overrides the legacy skins' paint, including their !important rules. */
+:root {
+  --vm-field-surface: #f8fafd;
+  --vm-field-muted-surface: #eef2f7;
+  --vm-field-border: #cbd6e5;
+  --vm-field-hover: #99aecb;
+  --vm-field-accent: #386dcc;
+  --vm-field-focus-surface: #eff5ff;
+  --vm-field-placeholder: #65748b;
+  --vm-field-error: #b53945;
+  --vm-field-enter: 220ms;
+  --vm-field-exit: 160ms;
+  --vm-field-ease: cubic-bezier(.16, 1, .3, 1);
+}
+
+.register-form {
+  --vm-field-accent: #4f46e5;
+  --vm-field-border: #cfcee5;
+  --vm-field-hover: #a39fcf;
+  --vm-field-surface: #fafaff;
+  --vm-field-focus-surface: #f3f0ff;
+  --vm-field-muted-surface: #f2f1fa;
+  --vm-field-placeholder: #6d6987;
+}
+
+@layer vm-field-contents, vm-field-states;
+
+@layer vm-field-states {
+  :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"],
+                   [type="file"], [type="hidden"], [type="button"], [type="submit"],
+                   [type="reset"], [type="image"]), select, textarea,
+         .admin-auth-form .password-field, .global-search-field, .sidebar-search,
+         .infra-docker-search, .fm-search, .ph-search, .cc-search, .cr-search,
+         .ai-model-input-shell, .pet-composer) {
+    background-color: var(--vm-field-inactive, var(--vm-field-fill, var(--vm-field-surface))) !important;
+    border-color: var(--vm-field-invalid, var(--vm-field-edge, var(--vm-field-border))) !important;
+    box-shadow: var(--vm-field-ring, none) !important;
+    transition: border-color var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease),
+                background-color var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease),
+                box-shadow var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease) !important;
+
+    &:is(:disabled, [readonly], [data-env-controlled="true"]),
+    &:has(> :is(input, textarea):is(:disabled, [readonly], [data-env-controlled="true"])) {
+      --vm-field-inactive: var(--vm-field-muted-surface);
+    }
+
+    &:is([aria-invalid="true"], :user-invalid),
+    &:has(> :is(input, textarea):is([aria-invalid="true"], :user-invalid)) {
+      --vm-field-invalid: var(--vm-field-error);
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover:where(:not(:disabled, [readonly], [data-env-controlled="true"],
+                        :has(> :is(input, textarea):is(:disabled, [readonly], [data-env-controlled="true"])))) {
+        --vm-field-edge: var(--vm-field-hover);
+      }
+    }
+
+    &:focus,
+    &:has(> :is(input, textarea):focus) {
+      --vm-field-edge: var(--vm-field-accent);
+      --vm-field-fill: var(--vm-field-focus-surface);
+      --vm-field-duration: var(--vm-field-enter);
+      --vm-field-focus-ink: var(--vm-field-invalid, var(--vm-field-accent));
+      --vm-field-ring: inset 0 0 0 1px var(--vm-field-focus-ink),
+                      0 0 0 3px color-mix(in srgb, var(--vm-field-focus-ink) 26%, transparent);
+      outline: 2px solid transparent !important;
+      outline-offset: 2px !important;
+
+      @media (forced-colors: active) {
+        outline-color: Highlight !important;
+      }
+    }
+  }
+
+  .admin-auth-form.auth-input-error {
+    --vm-field-invalid: var(--vm-field-error);
+  }
+
+  :where(input, textarea)::placeholder {
+    color: var(--vm-field-placeholder) !important;
+    opacity: 1 !important;
+  }
+
+  :where(input, textarea) {
+    caret-color: var(--vm-field-accent) !important;
+  }
+
+  :where(.field, .register-form > label) > :where(span, label):first-child {
+    transition: color var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease) !important;
+  }
+
+  :where(.field, .register-form > label):has(:where(input:not([type="checkbox"], [type="radio"],
+    [type="range"], [type="color"], [type="file"]), select, textarea):focus) > :where(span, label):first-child {
+    --vm-field-duration: var(--vm-field-enter);
+    color: var(--vm-field-invalid, var(--vm-field-accent)) !important;
+  }
+
+  :where(.field, .register-form > label):has(:focus:is([aria-invalid="true"], :user-invalid)) > :where(span, label):first-child {
+    --vm-field-invalid: var(--vm-field-error);
+  }
+}
+
+@layer vm-field-contents {
+  /* Integrated inputs delegate field paint to the wrapper. Sibling buttons
+     retain their own keyboard focus indicators. */
+  :where(.admin-auth-form .password-field, .global-search-field, .sidebar-search,
+         .infra-docker-search, .fm-search, .ph-search, .cc-search, .cr-search,
+         .ai-model-input-shell, .pet-composer) > :where(input, textarea) {
+    background-color: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
+    transition: none !important;
+  }
+}
+
+@layer vm-field-states {
+  /* Opt-in for short, single-line forms whose label can sit inside the field. */
+  .vm-floating-field {
+    position: relative;
+    margin-block-start: 5px;
+  }
+
+  .vm-floating-field > :is(input, .password-field) {
+    min-height: 50px !important;
+  }
+
+  .vm-floating-field > .vm-floating-label {
+    position: absolute;
+    inset: 0 auto auto 11px;
+    z-index: 1;
+    display: flex !important;
+    align-items: center;
+    gap: .25em;
+    height: 100%;
+    margin: 0;
+    padding-inline: 5px;
+    color: var(--vm-field-placeholder);
+    font-size: var(--vm-font-16);
+    font-weight: var(--vm-weight-medium);
+    pointer-events: none;
+    transform-origin: left center;
+    transition: transform var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease),
+                color var(--vm-field-duration, var(--vm-field-exit)) var(--vm-field-ease) !important;
+  }
+
+  .vm-floating-label::before {
+    position: absolute;
+    inset: 50% 0 auto;
+    z-index: -1;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--vm-floating-cutout, #f8fafd);
+    content: "";
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity var(--vm-field-exit) ease;
+  }
+
+  .register-form .vm-floating-label::before {
+    --vm-floating-cutout: #fff;
+  }
+
+  .vm-floating-field:has(input:is(:focus, :autofill, :not(:placeholder-shown))) > .vm-floating-label {
+    transform: translateY(-50%) scale(.84);
+  }
+
+  .vm-floating-field:has(input:is(:focus, :autofill, :not(:placeholder-shown))) > .vm-floating-label::before {
+    opacity: 1;
+  }
+
+  .vm-floating-field input::placeholder {
+    opacity: 0 !important;
+    transition: opacity calc(var(--vm-field-exit) * .4) ease;
+  }
+
+  .vm-floating-field input:focus::placeholder {
+    opacity: 1 !important;
+    transition-delay: var(--vm-field-placeholder-delay, 90ms);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --vm-field-enter: 0ms;
+    --vm-field-exit: 0ms;
+    --vm-field-placeholder-delay: 0ms;
+  }
+}

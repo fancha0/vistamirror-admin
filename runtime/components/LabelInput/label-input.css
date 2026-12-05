@@ -1,0 +1,226 @@
+/* LabelInput, adapted from the MIT-licensed Bencho component. Scope its
+   design tokens to each field and keep the base form as a no-script fallback. */
+@layer vm-label-input {
+  [data-label-input] {
+    --fill-on: var(--text);
+    --fill-slab: var(--vm-field-surface);
+    --font-ui: var(--vm-font-sans);
+    --ink: var(--text);
+    --ink-3: var(--vm-field-placeholder);
+    --ink-4: var(--vm-field-placeholder);
+    --lbi-motion: 420ms;
+    --lbi-ink-motion: 220ms;
+    --lbi-delay: 105ms;
+  }
+
+  [data-label-input] > .vm-floating-label {
+    cursor: text;
+  }
+
+  .lbi-eye[hidden],
+  [data-label-input]:not([data-lbi-ready]) :is(.lbi-ring, .lbi-letters) {
+    display: none !important;
+  }
+
+  [data-lbi-ready] {
+    font-family: var(--font-ui);
+    --lbi-stroke: color-mix(in srgb, var(--fill-on) 32%, var(--fill-slab));
+    --lbi-weight: 1;
+  }
+
+  [data-lbi-ready]:has(input:focus) {
+    --lbi-stroke: var(--vm-field-accent, var(--ink));
+    --lbi-weight: 1.5;
+  }
+
+  .auth-input-error [data-lbi-ready],
+  [data-lbi-ready]:has(input:is([aria-invalid="true"], :user-invalid)) {
+    --lbi-stroke: var(--vm-field-error);
+  }
+
+  /* Let the SVG supply the full outline, using the same field geometry. */
+  [data-lbi-ready] > :is(input, .password-field) {
+    border-color: transparent !important;
+    box-shadow: none !important;
+  }
+
+  [data-lbi-ready] input {
+    color: var(--fill-on);
+  }
+
+  [data-lbi-ready] .password-field {
+    padding-inline-end: 0 !important;
+  }
+
+  [data-lbi-ready] .password-field > input {
+    min-height: 48px !important;
+  }
+
+  [data-lbi-ready]:has(.lbi-eye) input {
+    padding-inline-end: 52px !important;
+  }
+
+  .lbi-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .lbi-ring path {
+    fill: none;
+    stroke: var(--lbi-stroke);
+    stroke-width: var(--lbi-weight);
+    stroke-linecap: butt;
+    transition: stroke var(--lbi-ink-motion) ease, stroke-width var(--lbi-ink-motion) ease;
+  }
+
+  /* The gap is whole at rest. The dash is longer than the path so
+     offset 0 covers the line and -1 retracts it from the middle. */
+  .lbi-ring .lbi-gap {
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 0;
+    transition: stroke var(--lbi-ink-motion) ease, stroke-width var(--lbi-ink-motion) ease,
+                stroke-dashoffset var(--lbi-motion) cubic-bezier(.22, 1, .36, 1);
+  }
+
+  [data-lbi-ready]:has(input:is(:focus, :autofill, :not(:placeholder-shown))) .lbi-gap {
+    stroke-dashoffset: -1;
+  }
+
+  /* The label starts where a placeholder sits, then moves up by half
+     the actual field and scales from its left edge. */
+  [data-lbi-ready] > .vm-floating-label {
+    inset-inline-start: var(--lbi-x) !important;
+    padding-inline: 3px;
+    font-size: var(--vm-font-16) !important;
+    white-space: pre;
+    color: var(--ink-4) !important;
+    transition: transform var(--lbi-motion) cubic-bezier(.22, 1, .36, 1),
+                color var(--lbi-ink-motion) ease !important;
+  }
+
+  [data-lbi-ready] > .vm-floating-label::before {
+    content: none;
+  }
+
+  [data-lbi-ready]:has(input:is(:focus, :autofill, :not(:placeholder-shown))) > .vm-floating-label {
+    transform: translateY(-50%) scale(.78) !important;
+    color: var(--ink-3) !important;
+  }
+
+  [data-lbi-ready]:has(input:focus) > .vm-floating-label,
+  .auth-input-error [data-lbi-ready] > .vm-floating-label,
+  [data-lbi-ready]:has(input:is([aria-invalid="true"], :user-invalid)) > .vm-floating-label {
+    color: var(--lbi-stroke) !important;
+  }
+
+  /* Keep the actual label available to assistive technology as one phrase. */
+  [data-lbi-ready] .lbi-native-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lbi-letters, .lbi-glyph {
+    font: inherit !important;
+    color: inherit !important;
+  }
+
+  .lbi-glyph {
+    display: inline-block;
+  }
+
+  .lbi-glyph.lbi-required {
+    color: var(--vm-field-error) !important;
+  }
+
+  /* Each letter lifts a hair and settles, one after the next. */
+  [data-lbi-ready]:has(input:focus) .lbi-glyph {
+    animation: lbi-hop 460ms cubic-bezier(.3, .7, .3, 1) both;
+    animation-delay: calc(var(--lbi-order) * 24ms);
+  }
+
+  [data-lbi-ready] input:focus::placeholder {
+    transition-delay: var(--lbi-delay) !important;
+  }
+
+  .lbi-eye:not([hidden]) {
+    position: absolute !important;
+    z-index: 2;
+    inset: 50% 5px auto auto !important;
+    display: grid !important;
+    place-items: center;
+    width: 44px !important;
+    height: 44px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: var(--vm-radius-control);
+    background: transparent !important;
+    color: var(--ink-4);
+    cursor: pointer;
+    transform: translateY(-50%) !important;
+    transition: color 160ms ease, scale 160ms cubic-bezier(.22, 1, .36, 1);
+  }
+
+  .lbi-eye:not(:disabled):is(:hover, [data-show="true"]) {
+    color: var(--vm-field-accent);
+  }
+
+  .lbi-eye:not(:disabled):active { scale: .96; }
+  .lbi-eye:disabled { opacity: .55; cursor: default; }
+  .lbi-eye:focus-visible {
+    outline: 2px solid var(--vm-field-accent);
+    outline-offset: -4px;
+  }
+
+  /* The two icons share one place and trade opacity, scale and blur. */
+  .lbi-eye svg {
+    grid-area: 1 / 1;
+    width: 20px;
+    height: 20px;
+    transition: opacity var(--lbi-ink-motion) ease, scale var(--lbi-ink-motion) cubic-bezier(.22, 1, .36, 1),
+                filter var(--lbi-ink-motion) ease;
+  }
+
+  .lbi-eye svg:last-child,
+  .lbi-eye[data-show="true"] svg:first-child {
+    opacity: 0;
+    scale: .7;
+    filter: blur(2px);
+  }
+
+  .lbi-eye[data-show="true"] svg:last-child {
+    opacity: 1;
+    scale: 1;
+    filter: none;
+  }
+
+  @keyframes lbi-hop {
+    0%, 100% { transform: translateY(0); }
+    38% { transform: translateY(-3px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-label-input] {
+      --lbi-motion: 0ms;
+      --lbi-ink-motion: 0ms;
+      --lbi-delay: 0ms;
+    }
+    [data-lbi-ready]:has(input:focus) .lbi-glyph { animation: none; }
+    .lbi-eye:not([hidden]) { transition: none; }
+    .lbi-eye:not(:disabled):active { scale: 1; }
+  }
+
+  @media (forced-colors: active) {
+    .lbi-ring path { stroke: CanvasText; }
+    [data-lbi-ready]:has(input:focus) .lbi-ring path { stroke: Highlight; }
+    .lbi-eye:focus-visible { outline-color: Highlight; }
+  }
+}

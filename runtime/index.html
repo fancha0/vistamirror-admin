@@ -33,6 +33,10 @@
   <link rel="stylesheet" href="drive115.css?v=20261008-layout-2">
   <link rel="stylesheet" href="client-control.css?v=20261010-clients-1">
   <link rel="stylesheet" href="page-layout.css?v=20261012-page-toolbar-2">
+  <link rel="stylesheet" href="/components/LabelInput/label-input.css?v=20261202-bencho-1">
+  <link rel="stylesheet" href="input-fields.css?v=20261202-floating-fields-2">
+  <link rel="stylesheet" href="admin-profile.css?v=20261205-admin-profile-4">
+  <script src="/components/LabelInput/label-input.js?v=20261202-bencho-1" defer></script>
 </head>
 <body class="auth-pending">
   <section id="admin-auth-loading" class="admin-auth-loading" aria-live="polite">
@@ -152,17 +156,20 @@
           <div class="profile-menu">
             <button
               id="profile-menu-btn"
-              class="nav-icon-btn profile-btn"
+              class="nav-icon-btn profile-btn profile-account-trigger"
               type="button"
-              aria-label="快捷工具"
+              aria-label="账户菜单"
+              title="账户菜单"
               aria-haspopup="menu"
+              aria-controls="profile-menu-panel"
               aria-expanded="false"
-            >⚙</button>
+            ><img id="profile-nav-avatar" class="profile-avatar" src="/assets/branding/logo-icon.svg?v=20260625-vm-brand" width="30" height="30" alt=""></button>
             <div id="profile-menu-panel" class="profile-menu-panel" role="menu" hidden>
               <div class="profile-menu-head">
-                <strong>VistaMirror</strong>
+                <strong id="profile-menu-name">VistaMirror</strong>
                 <span>管理员</span>
               </div>
+              <button id="profile-open-settings" class="profile-menu-item" type="button" role="menuitem" aria-haspopup="dialog" aria-controls="admin-profile-dialog">个人中心</button>
               <button id="profile-open-logs" class="profile-menu-item" type="button" role="menuitem">日志中心</button>
               <button id="profile-open-support" class="profile-menu-item" type="button" role="menuitem">关于与支持</button>
             </div>
@@ -1823,6 +1830,83 @@
 
   <div id="global-toast" class="global-toast" hidden></div>
 
+  <dialog id="admin-profile-dialog" class="admin-profile-dialog" aria-labelledby="profile-dialog-title">
+    <header class="profile-dialog-header">
+      <div><h2 id="profile-dialog-title">个人中心</h2><p>管理头像、昵称与账号安全</p></div>
+      <button id="profile-dialog-close" class="profile-dialog-close" type="button" aria-label="关闭个人中心"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 3.5 9 9m0-9-9 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="profile-tabs" role="tablist" aria-label="个人中心设置">
+      <button id="profile-tab-basics" type="button" role="tab" aria-selected="true" aria-controls="profile-panel-basics">基本资料</button>
+      <button id="profile-tab-security" type="button" role="tab" aria-selected="false" aria-controls="profile-panel-security" tabindex="-1">账号安全</button>
+    </div>
+    <div class="profile-dialog-body">
+      <section id="profile-panel-basics" role="tabpanel" aria-labelledby="profile-tab-basics">
+        <form id="profile-basics-form" class="profile-form">
+          <fieldset class="profile-avatar-field" id="profile-avatar-field" disabled>
+            <legend class="profile-sr-only">我的头像</legend>
+            <div class="profile-avatar-summary">
+              <img id="profile-avatar-preview" class="profile-avatar" alt="当前头像预览">
+              <div>
+                <h3>我的头像</h3>
+                <p>选择预设头像，或上传自己的照片。</p>
+                <div class="profile-avatar-actions">
+                  <input id="profile-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                  <button id="profile-avatar-upload" class="profile-secondary profile-upload" type="button"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10V2m0 0L5 5m3-3 3 3m3 4v4H2V9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>上传头像</button>
+                  <button id="profile-avatar-default" class="profile-secondary" type="button">使用默认</button>
+                </div>
+                <p class="profile-avatar-format">JPG、PNG、WebP · 最大 2 MB</p>
+              </div>
+            </div>
+            <div id="profile-avatar-presets" class="profile-preset-list" role="group" aria-label="预设头像"></div>
+          </fieldset>
+          <div class="profile-nickname-field">
+            <div class="profile-input vm-floating-field" data-label-input>
+              <label class="vm-floating-label" for="profile-nickname">昵称</label>
+              <input id="profile-nickname" name="nickname" type="text" placeholder=" " autocomplete="nickname" aria-describedby="profile-nickname-count" disabled>
+            </div>
+            <small id="profile-nickname-count">0 / 24</small>
+          </div>
+          <dl class="profile-account-facts"><div><dt>登录用户名</dt><dd id="profile-login-name">—</dd></div><div><dt>当前角色</dt><dd id="profile-account-role">管理员</dd></div></dl>
+          <p class="profile-note">昵称用于界面显示，登录仍使用登录用户名。</p>
+        </form>
+      </section>
+      <section id="profile-panel-security" role="tabpanel" aria-labelledby="profile-tab-security" hidden>
+        <form id="admin-credential-form" class="profile-form">
+          <div class="profile-security-intro"><h3>登录凭据</h3><p>更新后，当前和其他会话都需要重新登录。</p></div>
+          <div class="profile-input vm-floating-field" data-label-input>
+            <label class="vm-floating-label" for="admin-credential-current-username">当前登录名</label>
+            <input id="admin-credential-current-username" type="text" placeholder=" " readonly autocomplete="username">
+          </div>
+          <div id="admin-credential-env-hint" class="profile-note" hidden>当前登录凭据由环境变量管理。</div>
+          <div class="profile-input vm-floating-field" data-label-input>
+            <label class="vm-floating-label" for="admin-credential-current-password">当前密码</label>
+            <input id="admin-credential-current-password" type="password" placeholder=" " autocomplete="current-password" disabled>
+            <button class="lbi-eye" type="button" aria-label="显示当前密码" aria-controls="admin-credential-current-password" hidden></button>
+          </div>
+          <div class="profile-input vm-floating-field" data-label-input>
+            <label class="vm-floating-label" for="admin-credential-next-username">新登录名</label>
+            <input id="admin-credential-next-username" type="text" placeholder=" " autocomplete="off" disabled>
+          </div>
+          <div class="profile-input vm-floating-field" data-label-input>
+            <label class="vm-floating-label" for="admin-credential-next-password">新密码</label>
+            <input id="admin-credential-next-password" type="password" placeholder=" " autocomplete="new-password" disabled>
+            <button class="lbi-eye" type="button" aria-label="显示新密码" aria-controls="admin-credential-next-password" hidden></button>
+          </div>
+          <div class="profile-input vm-floating-field" data-label-input>
+            <label class="vm-floating-label" for="admin-credential-confirm-password">确认新密码</label>
+            <input id="admin-credential-confirm-password" type="password" placeholder=" " autocomplete="new-password" disabled>
+            <button class="lbi-eye" type="button" aria-label="显示确认新密码" aria-controls="admin-credential-confirm-password" hidden></button>
+          </div>
+          <p id="admin-credential-feedback" class="profile-feedback" role="status" hidden></p>
+        </form>
+      </section>
+    </div>
+    <footer class="profile-dialog-footer">
+      <p id="profile-save-status" class="profile-feedback" role="status" aria-live="polite"></p>
+      <div><button id="profile-dialog-cancel" class="profile-secondary" type="button">取消</button><button id="profile-basics-submit" class="profile-primary" type="submit" form="profile-basics-form" disabled>保存修改</button><button id="admin-credential-submit" class="profile-primary" type="submit" form="admin-credential-form" hidden disabled>更新账号与密码</button></div>
+    </footer>
+  </dialog>
+
   <div id="cover-studio-schedule-edit-modal" class="user-center-modal cover-studio-schedule-edit-modal" hidden>
     <section class="user-center-modal-panel cover-studio-schedule-edit-panel" role="dialog" aria-modal="true" aria-labelledby="cover-studio-schedule-edit-title">
       <div class="cover-studio-schedule-edit-head">
@@ -2372,7 +2456,8 @@
   <script src="playback-history.js?v=20261012-playback-cards-3"></script>
   <script src="client-control.js?v=20261012-page-toolbar-1"></script>
   <script src="user-center.js?v=20261012-page-toolbar-1"></script>
-  <script src="script.js?v=20261022-quality-panel-2"></script>
+  <script src="script.js?v=20261205-admin-profile-1"></script>
+  <script src="admin-profile.js?v=20261205-admin-profile-4" defer></script>
   <script src="ai-model-picker.js?v=20260927-picker-1"></script>
   <script src="ai-compatibility.js?v=20260927-agent-1"></script>
   <script src="ai-settings.js?v=20260928-agent-stream-1"></script>

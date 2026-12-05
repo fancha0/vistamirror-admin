@@ -114,6 +114,7 @@ from backend_modules.playback_notification_card import build_playback_buttons
 from backend_modules.playback_watch_tracker import PlaybackWatchTracker
 from backend_modules.missing_episode_service import MissingEpisodeService
 from backend_modules.admin_auth_service import AdminAuthService, AuthConfig
+from backend_modules.admin_profile import AdminProfileStore, MAX_PROFILE_BODY
 from backend_modules.notification_config import (
     default_bot_config as module_default_bot_config,
     normalize_bot_config as module_normalize_bot_config,
@@ -195,6 +196,7 @@ BASE_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_EMBY_CLIENT_NAME = "VistaMirror User Console"
 RUNTIME_DIR = pathlib.Path(str(os.environ.get("APP_RUNTIME_DIR") or (BASE_DIR / "runtime"))).expanduser()
 DATA_DIR = pathlib.Path(str(os.environ.get("APP_DATA_DIR") or (BASE_DIR / "data"))).expanduser()
+ADMIN_PROFILE = AdminProfileStore(DATA_DIR / "admin_profile.json")
 MOVIEPILOT_IMAGE_CACHE_DIR = DATA_DIR / "moviepilot_image_cache"
 STRM115_CONFIG_FILE = DATA_DIR / "strm115_config.json"
 STRM115_INDEX_FILE = DATA_DIR / "strm115_index.json"
@@ -1958,6 +1960,12 @@ class AppHandler(SimpleHTTPRequestHandler):
         if path == "/api/auth/admin-credential-meta":
             self._handle_auth_admin_credential_meta()
             return
+        if path == "/api/auth/profile":
+            self._handle_admin_profile()
+            return
+        if path == "/api/auth/profile/avatar":
+            self._handle_admin_profile_avatar()
+            return
 
         if path == "/api/bot/config":
             self._handle_bot_config_get()
@@ -2138,6 +2146,9 @@ class AppHandler(SimpleHTTPRequestHandler):
             return
         if path == "/api/auth/admin-credentials":
             self._handle_auth_admin_credentials_update()
+            return
+        if path == "/api/auth/profile":
+            self._handle_admin_profile(save=True)
             return
 
         if path == "/api/bot/config":
@@ -3119,6 +3130,53 @@ class AppHandler(SimpleHTTPRequestHandler):
             {"ok": True, "authEnabled": bool(service.enabled)},
             extra_headers={"Set-Cookie": clear_cookie},
         )
+
+    def _handle_admin_profile(self, *, save: bool = False) -> None:
+        service = ADMIN_AUTH_SERVICE
+        editable = bool(service and service.enabled)
+        headers = {"Cache-Control": "private, no-store"}
+        if save and not editable:
+            self.close_connection = True
+            self._send_json(403, {"ok": False, "error": "请启用后台登录鉴权后再修改个人资料。"}, extra_headers=headers)
+            return
+        username = str(service.get_admin_credential_meta().get("username") or "admin") if editable else "admin"
+        try:
+            if save:
+                if self.headers.get_content_type() != "application/json":
+                    self.close_connection = True
+                    self._send_json(415, {"ok": False, "error": "请发送 JSON 个人资料。"}, extra_headers=headers)
+                    return
+                payload = self._read_json_body(max_bytes=MAX_PROFILE_BODY)
+                if payload is None:
+                    return
+                profile = ADMIN_PROFILE.save(payload, username=username)
+            else:
+                profile = ADMIN_PROFILE.read(username=username, editable=editable)
+        except ValueError as error:
+            self._send_json(400, {"ok": False, "error": str(error)}, extra_headers=headers)
+            return
+        except OSError:
+            self._send_json(500, {"ok": False, "error": "无法读取或保存个人资料，请稍后重试。"}, extra_headers=headers)
+            return
+        self._send_json(200, {"ok": True, "profile": profile}, extra_headers=headers)
+
+    def _handle_admin_profile_avatar(self) -> None:
+        headers = {"Cache-Control": "private, no-store"}
+        try:
+            avatar = ADMIN_PROFILE.avatar_bytes() if ADMIN_AUTH_SERVICE and ADMIN_AUTH_SERVICE.enabled else None
+        except OSError:
+            self._send_json(500, {"ok": False, "error": "头像暂时无法读取。"}, extra_headers=headers)
+            return
+        if avatar is None:
+            self._send_json(404, {"ok": False, "error": "当前没有上传的头像。"}, extra_headers=headers)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "image/webp")
+        self.send_header("Content-Length", str(len(avatar)))
+        self.send_header("Cache-Control", headers["Cache-Control"])
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(avatar)
 
     def _handle_auth_admin_credential_meta(self) -> None:
         service = ADMIN_AUTH_SERVICE
@@ -8539,7 +8597,7 @@ class AppHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
-    def _read_json_body(self) -> dict[str, Any] | None:
+    def _read_json_body(self, *, max_bytes: int | None = None) -> dict[str, Any] | None:
         content_length = self.headers.get("Content-Length")
         try:
             length = int(content_length or "0")
@@ -8549,6 +8607,11 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         if length <= 0:
             self._send_json(400, {"error": "Request body is required"})
+            return None
+
+        if max_bytes is not None and length > max_bytes:
+            self.close_connection = True
+            self._send_json(413, {"ok": False, "error": "头像文件不能超过 2 MB。"})
             return None
 
         raw_body = self.rfile.read(length)
