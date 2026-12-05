@@ -59,6 +59,7 @@ VistaMirror 是一个可自行部署的 Web 管理台，将媒体库概况、内
 | STRM 直连 | 同步网盘目录、生成播放文件、更新已有链接、测试链路和查看运行日志 |
 | Docker 管理 | 查看容器、Compose、镜像、运行指标、日志及操作记录 |
 | 用户与客户端 | 用户管理、邀请与到期管理、客户端管控 |
+| 个人中心 | 从右上角头像进入，修改昵称、选择预设头像或上传照片。默认使用 VistaMirror 标志。使用文件管理凭据时，可在网页修改登录名和密码 |
 | 通知与自动化 | 通知渠道配置、Telegram / AI 相关集成及任务中心 |
 | 网络与服务 | TMDB 海报兜底、网络代理，以及常用服务的连通性与延迟检测 |
 | 封面工坊 | 媒体库封面设计与生成 |
@@ -122,6 +123,8 @@ docker compose -f docker-compose.simple.yml up -d
 ```
 
 打开 `http://<服务器IP>:8091`，使用刚才配置的管理员账号登录。
+
+通过 Compose 或 `.env` 配置管理员凭据时，个人中心的「账号安全」为只读。需要在网页改密时，可按下文切换到[文件管理凭据](#admin-credentials)。
 
 | 端口 | 用途 |
 | --- | --- |
@@ -259,13 +262,28 @@ VISTAMIRROR_PUBLIC_BASE_URL=https://vistamirror.example.com
 
 </details>
 
+<a id="admin-credentials"></a>
+
 <details>
 <summary><strong>管理员凭据</strong></summary>
 
-- Compose 中的 `APP_ADMIN_USERNAME` 与 `APP_ADMIN_PASSWORD` 用于配置管理员登录。
-- 也可以使用应用支持的 `APP_ADMIN_PASSWORD_HASH`；同时设置时，明文密码优先。
-- 修改环境变量后，使用 `docker compose -f docker-compose.simple.yml up -d --force-recreate` 重建容器生效；完整版部署去掉 `-f` 参数。
-- 管理端公开访问时，应配置 HTTPS 并保持管理员认证开启。
+**环境变量管理。** 使用 `APP_ADMIN_USERNAME` 配合 `APP_ADMIN_PASSWORD` 或 `APP_ADMIN_PASSWORD_HASH` 配置登录。两种密码变量同时存在时，明文密码优先。「账号安全」会显示凭据由环境变量管理。修改配置后，用原部署的 Compose 文件重建 VistaMirror 容器。
+
+**文件管理。** 保持 `APP_ADMIN_AUTH_ENABLED=1`。在绑定到 `/app/data` 的持久化目录中准备 `admin_auth.json` 后，即可切换为网页改密。默认挂载对应宿主机的 `./data/admin_auth.json`。
+
+1. 备份数据目录和部署配置。将现有登录名保存为 `admin_auth.json` 的 `username`，将现有 PBKDF2 密码哈希保存为 `passwordHash`。如果管理员密码目前以明文配置，可在现有容器内用下面的命令交互输入当前密码并生成哈希。
+
+   ```bash
+   docker compose -f docker-compose.simple.yml exec vistamirror-admin python3 -c \
+     'from getpass import getpass; from backend_modules.admin_auth_service import AdminAuthService; print(AdminAuthService.make_password_hash(getpass("当前管理员密码：")))'
+   ```
+
+   文件结构为 `{"username":"当前登录名","passwordHash":"生成的哈希"}`。如果文件已存在，先确认它与当前登录凭据一致。凭据文件应仅允许应用运行用户读写。
+
+2. 确认凭据文件已放入现有数据卷，再清空部署配置中的 `APP_ADMIN_USERNAME`、`APP_ADMIN_PASSWORD` 和 `APP_ADMIN_PASSWORD_HASH`。缺少有效的凭据文件时，清空变量会导致服务无法启动。
+3. 重建容器，用原用户名和密码登录。打开右上角头像 →「个人中心」→「账号安全」，确认更新按钮可用。只改密码时保留预填的登录名，保存后所有管理员会话都要重新登录。
+
+简版使用 `docker compose -f docker-compose.simple.yml up -d --force-recreate vistamirror-admin` 重建。完整版使用 `docker compose up -d --force-recreate vistamirror`，生成哈希时也使用完整版的 Compose 文件与服务名。管理端公开访问时应配置 HTTPS。
 
 </details>
 
