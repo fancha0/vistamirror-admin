@@ -313,20 +313,53 @@ docker compose -f docker-compose.hdhive-broker.yml up -d
 
 ## 🔄 更新与维护
 
+Docker 管理里的「有更新」表示检测到了可用镜像。VistaMirror 自身应在 Debian 等 Docker 宿主机上更新，因为重建容器会中断它正在运行的管理任务。
+
+### 1. 确认原部署和数据目录
+
+在 Docker 宿主机终端查询现有容器的 Compose 项目、配置文件和数据目录。以下命令使用 README 部署时的默认容器名 `vistamirror-admin`。
+
 ```bash
-# 拉取镜像并重建容器
-docker compose -f docker-compose.simple.yml pull
-docker compose -f docker-compose.simple.yml up -d
-
-# 查看状态与日志
-docker compose -f docker-compose.simple.yml ps
-docker compose -f docker-compose.simple.yml logs -f
-
-# 重启
-docker compose -f docker-compose.simple.yml restart
+docker inspect --format \
+  '项目={{index .Config.Labels "com.docker.compose.project"}} 服务={{index .Config.Labels "com.docker.compose.service"}} 目录={{index .Config.Labels "com.docker.compose.project.working_dir"}} 文件={{index .Config.Labels "com.docker.compose.project.config_files"}}' \
+  vistamirror-admin
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{println .Source "->" .Destination}}{{end}}{{end}}' vistamirror-admin
+docker image inspect "$(docker inspect --format '{{.Image}}' vistamirror-admin)" --format '{{json .RepoDigests}}'
 ```
 
-回滚时，将 Compose 中的 `image` 改为镜像仓库实际存在的旧标签或已记录的镜像摘要，再拉取并重建。镜像回滚不会自动恢复数据，升级前请保留备份。
+进入原工作目录，备份数据目录、Compose 文件和环境配置，并记下旧镜像摘要。沿用原来的项目名、配置文件、环境文件和数据挂载。原部署使用了 `-p`、多个 `-f` 或 `--env-file` 时，更新命令也沿用这些参数。
+
+### 2. 拉取镜像并重建 VistaMirror
+
+原部署使用 [简版 Compose](./docker-compose.simple.yml) 时执行以下命令。
+
+```bash
+docker compose -f docker-compose.simple.yml pull vistamirror-admin &&
+  docker compose -f docker-compose.simple.yml up -d vistamirror-admin
+```
+
+原部署使用 [完整版 Compose](./docker-compose.yml) 时执行以下命令。
+
+```bash
+docker compose -f docker-compose.yml pull vistamirror &&
+  docker compose -f docker-compose.yml up -d vistamirror
+```
+
+`pull` 成功后才重建服务。重建时管理页面会短暂中断，容器继续使用原有数据挂载。
+
+### 3. 核对更新结果
+
+确认容器状态、运行中的镜像 ID 和数据挂载，再打开管理页面确认登录及原有配置。下面以默认容器名和管理端口为例。
+
+```bash
+docker inspect --format '状态={{.State.Status}} 镜像={{.Image}}' vistamirror-admin
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{println .Source "->" .Destination}}{{end}}{{end}}' vistamirror-admin
+curl --fail --silent --show-error --max-time 10 --output /dev/null http://127.0.0.1:8091/
+```
+
+将运行中的镜像 ID 与 `docker image inspect --format '{{.Id}}' 镜像引用` 的输出对照。`镜像引用` 使用原 Compose 中配置的镜像地址。如果启动失败，可用 `docker logs --tail 100 vistamirror-admin` 查看原因。
+
+需要回滚时，将原 Compose 的镜像引用设为已记录的旧摘要或仓库仍提供的旧标签，再执行对应的拉取和重建命令。需要恢复数据时，使用更新前的数据备份。
 
 <a id="development"></a>
 
